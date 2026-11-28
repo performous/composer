@@ -1,0 +1,47 @@
+#TITLE:Frère Jacques
+#ARTIST:Traditional
+#MP3:frere-jacques.wav
+#BPM:100
+#GAP:2000
+#GENRE:Children
+#YEAR:1780
+: 0 4 24 Frè
+: 4 4 26 re 
+: 8 4 28 Jac
+: 12 4 24 ques, 
+- 16
+: 16 4 24 frè
+: 20 4 26 re 
+: 24 4 28 Jac
+: 28 4 24 ques, 
+- 32
+: 32 4 28 dor
+: 36 4 29 mez 
+: 40 7 31 vous? 
+- 48
+: 48 4 28 dor
+: 52 4 29 mez 
+: 56 7 31 vous? 
+- 64
+: 64 2 31 Son
+: 66 2 33 nez 
+: 68 2 31 les 
+: 70 2 29 ma
+: 72 4 28 ti
+: 76 4 24 nes, 
+- 80
+: 80 2 31 son
+: 82 2 33 nez 
+: 84 2 31 les 
+: 86 2 29 ma
+: 88 4 28 ti
+: 92 4 24 nes, 
+- 96
+: 96 4 24 ding, 
+: 100 4 19 dang, 
+: 104 7 24 dong. 
+- 112
+: 112 4 24 ding, 
+: 116 4 19 dang, 
+: 120 7 24 dong. 
+E

@@ -71,8 +71,7 @@ void SongParser::midParse() {
 	double tempo = 120.0;
 	double division = reader.getDivision();
 	addBPM(0, tempo, division);
-	unsigned track = 0;
-	while (++track, reader.startTrack()) {
+	while (reader.startTrack()) {
 		VocalTrack vt("");
 		unsigned timecode = 0;
 		bool newSentence = true;
@@ -88,7 +87,7 @@ void SongParser::midParse() {
 				lyric.clear();
 				Note& n = vt.notes.back();
 				n.begin = n.end = tsTime(timecode);
-				n.note = ev.arg1;
+				n.note = ev.arg1 - 36;  // FoF stores MIDI pitch, Composer note 0 is MIDI 36 (C2)
 				n.lineBreak = newSentence; newSentence = false;
 				vt.noteMin = std::min(vt.noteMin, n.note);
 				vt.noteMax = std::max(vt.noteMax, n.note);

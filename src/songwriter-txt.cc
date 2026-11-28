@@ -4,7 +4,7 @@
 #include <QTextStream>
 
 
-void UltraStarTXTWriter::writeTXT() const {
+void UltraStarTXTWriter::writeTXT() {
 	QFile f(path + "/notes.txt");
 	if (!f.open(QFile::WriteOnly | QFile::Truncate))
 		throw std::runtime_error("Couldn't open target file");
@@ -19,12 +19,24 @@ void UltraStarTXTWriter::writeTXT() const {
 	QTextStream out(&f);
 	out.setEncoding(QStringConverter::Utf8);
 
+	// Notes are written relative to #GAP (the first note) so that timing is exact
+	const Notes& notes = s.getVocalTrack().notes;
+	for (const Note& n: notes) {
+		if (n.type == Note::SLEEP) continue;
+		gap = std::max(0.0, n.begin);
+		break;
+	}
+	QString bpm = QString::number(tempo, 'f', 2);
+	while (bpm.endsWith('0')) bpm.chop(1);
+	if (bpm.endsWith('.')) bpm.chop(1);
+	tempo = bpm.toDouble(); // Compute the timestamps with exactly what is written
+
 	// Required fields
 	out << "#TITLE:" << (s.title.isEmpty() ? "Unknown" : s.title) << '\n';
 	out << "#ARTIST:" << (s.artist.isEmpty() ? "Unknown" : s.artist) << '\n';
 	out << "#MP3:" << mp3 << '\n';
-	out << "#BPM:" << tempo << '\n';
-	out << "#GAP:" << "0" << '\n'; // Time to first lyric in milliseconds
+	out << "#BPM:" << bpm << '\n';
+	out << "#GAP:" << qRound64(gap * 1000.0) << '\n'; // Time to first lyric in milliseconds
 
 	// Additional fields
 	out << "#CREATOR:" << (s.creator.isEmpty() ? PACKAGE : s.creator) << '\n';
@@ -44,8 +56,7 @@ void UltraStarTXTWriter::writeTXT() const {
 	//if (!s.music["vocals"].isEmpty()) out << "#VOCALS:" << s.music["vocals"] << '\n'; // FIXME: remove full path
 
 	// Loop through the notes
-	const Notes& notes = s.getVocalTrack().notes;
-	for (int i = 0; i < notes.size(); ++i) {
+	for (int i = 0; i < int(notes.size()); ++i) {
 		const Note& n = notes[i];
 		if (n.type == Note::SLEEP) continue;
 
@@ -56,7 +67,8 @@ void UltraStarTXTWriter::writeTXT() const {
 		}
 
 		// Output the note
-		out << (char)n.type << ' '<< sec2dur(n.begin) << ' ' << sec2dur(n.length()) << ' ' << n.note << ' ' << n.syllable << '\n';
+		const int b = sec2dur(n.begin), e = sec2dur(n.end);
+		out << (char)n.type << ' ' << b << ' ' << std::max(1, e - b) << ' ' << n.note << ' ' << n.syllable << '\n';
 	}
 
 	out << "E"; // End indicator
@@ -64,5 +76,5 @@ void UltraStarTXTWriter::writeTXT() const {
 
 
 int UltraStarTXTWriter::sec2dur(double sec) const {
-	return round(tempo / 60.0 * sec * 4);
+	return qRound((sec - gap) * tempo / 60.0 * 4);
 }
