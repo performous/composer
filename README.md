@@ -5,17 +5,40 @@ Composer is a song editor for creating (and converting) notes for music games in
 
 Homepage: http://performous.org/composer
 
+![Composer](docs/screenshot.png)
+
 Features
 --------
 
-* Song pitch analysis based on the esteemed algorithms from Performous.
-* Zoomable interface to quickly get an overview or doing very precise timing.
+* Song pitch analysis based on the esteemed algorithms from Performous: the sung pitch is drawn on top of the notes, and untimed notes snap to it automatically.
+* Fast workflow: drop a music file and lyrics, press Space and tap N at each phrase, then fine tune with the mouse and keyboard.
+* Zoomable interface with a time ruler and a song overview in the scroll bar, to quickly get an overview or do very precise timing.
 * Possibility to synthesize the notes to get a feel of their "sound".
+* Dark theme (View &rarr; Dark theme to use the system look), recent files, drag and drop of music, video and song files.
 * Import/export in various formats including:
 	- SingStar XML
 	- UltraStar TXT
 	- Frets on Fire MIDI
-	- LRC
+	- LRC, Enhanced LRC and Soramimi (timing only)
+	- Plain text lyrics
+
+Opening a song also loads the music and video it refers to. See [docs/FileFormats.txt](docs/FileFormats.txt) for the details of each format.
+
+Keyboard and mouse
+------------------
+
+| Key / mouse | Action |
+|---|---|
+| Space (in the note area) / P | Play / pause |
+| N / M | Time the current phrase / skip to the next phrase |
+| Left / Right | Select the previous / next note |
+| Up / Down | Move the selected notes one semitone |
+| Enter, double click | Edit the lyric |
+| Home / End | Song start / last note |
+| Mouse wheel, Ctrl+- / Ctrl++ / Ctrl+0 | Zoom |
+| Shift+wheel | Scroll in time |
+| Middle click a note | Split it |
+| Right click | Context menu with every note action |
 
 Latest builds
 ==========
@@ -46,7 +69,17 @@ Zlib, Xvid, ssleay, libxml, libx264, libvorbis, libtheora, libspeex, libpng, lib
 libopus, libopencore, libogg, libnettle, libmp3lame, liblzma, libintl, libiconv, libhogweed, libharfbuzz, libgnutls, libgmp, glib, libgcc, libfreetype, libeay32, libbz2, libbluray, icuuc, icuin, icudt.
 
 Build for linux:
-To build for linux simply install the required libraries through your distribution's package manager along with CMake. Then create a build folder and use cmake (or cmake-gui) to generate your makefiles. Then make && make install (last command might require root privileges).
+To build for linux simply install the required libraries through your distribution's package manager along with CMake, for example on Debian/Ubuntu:
+
+    sudo apt install cmake build-essential qt6-base-dev qt6-multimedia-dev libgl-dev \
+        libavcodec-dev libavformat-dev libswresample-dev
+
+Then configure, build, run the tests and install:
+
+    cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+    cmake --build build -j
+    (cd build && ctest --output-on-failure)
+    sudo cmake --install build
 
 Build for Windows:
 To build for Windows simply install the required libraries through vcpkg. Then startup Visual Studio and let cmake generate your makefiles. Then build the project and make it run.
