@@ -9,6 +9,8 @@
 #include "notegraphwidget.hh"
 #include <QMediaPlayer>
 
+class QAudioOutput;
+
 class QProgressBar;
 class QPushButton;
 class QCloseEvent;
@@ -73,8 +75,8 @@ public slots:
 	void analyzeProgress(int value, int maximum);
 	void metaDataChanged();
 	void audioTick(qint64 time);
-	void playerStateChanged(QMediaPlayer::State state);
-	void playerError(QMediaPlayer::Error error);
+	void playerStateChanged(QMediaPlayer::PlaybackState state);
+	void playerError(QMediaPlayer::Error error, const QString& errorString);
 	void playbackRateChanged(qreal rate);
 	void playBuffer(const QByteArray& buffer);
 	void statusBarMessage(const QString& message);
@@ -155,6 +157,7 @@ private:
 	OperationStack redoStack;
 	QScopedPointer<Song> song;
 	QMediaPlayer *player;
+	QAudioOutput *audioOutput = nullptr;
 	BufferPlayer *bufferPlayers[2];
 	QScopedPointer<Synth> synth;
 	Piano *piano;

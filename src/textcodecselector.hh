@@ -1,119 +1,53 @@
-/****************************************************************************
-**
-** Copyright (C) 2000-2008 TROLLTECH ASA. All rights reserved.
-**
-** This file is part of the Opensource Edition of the Qtopia Toolkit.
-**
-** This software is licensed under the terms of the GNU General Public
-** License (GPL) version 2.
-**
-** See http://www.trolltech.com/gpl/ for GPL licensing information.
-**
-** Contact info@trolltech.com if any conditions of this licensing are
-** not clear to you.
-**
-** This file is provided AS IS with NO WARRANTY OF ANY KIND, INCLUDING THE
-** WARRANTY OF DESIGN, MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE.
-**
-** Code has been modified from the original.
-****************************************************************************/
+#pragma once
 
-#include <QDialog>
-#include <QWidget>
-#include <QListWidget>
-#include <QTextCodec>
-#include <QLabel>
-#include <QVBoxLayout>
 #include <QByteArray>
 #include <QFile>
+#include <QString>
+#include <QStringDecoder>
 
-#include <iostream>
-
-class TextCodecSelector : public QDialog {
-	Q_OBJECT
-public:
-	TextCodecSelector(QWidget* parent = 0)
-		: QDialog(parent)
-	{
-		setWindowTitle(tr("Unknown encoding"));
-		list = new QListWidget(this);
-		connect(list, SIGNAL(itemActivated(QListWidgetItem*)), this, SLOT(accept()));
-		connect(list, SIGNAL(itemPressed(QListWidgetItem*)), this, SLOT(accept()));
-		codecs = QTextCodec::availableCodecs();
-		qSort(codecs);
-		list->addItem(tr("Automatic"));
-		foreach (QByteArray n, codecs) {
-			list->addItem(n);
+/**
+ * @brief Text decoding for song and lyrics files of unknown encoding.
+ *
+ * Song files in the wild are mostly UTF-8 (with or without BOM), sometimes UTF-16
+ * (with BOM) and, for older UltraStar files, Windows-1252 / Latin-1. We detect the
+ * BOM, then validate UTF-8 and finally fall back to Windows-1252, which is a
+ * superset of the printable Latin-1 range.
+ */
+struct TextCodecSelector {
+	/// Decode Windows-1252 (Latin-1 with the 0x80-0x9F printable extensions)
+	static QString fromWindows1252(QByteArray const& ba) {
+		static const char16_t cp1252[32] = {
+			0x20AC, 0xFFFD, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021,
+			0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0xFFFD, 0x017D, 0xFFFD,
+			0xFFFD, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
+			0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0xFFFD, 0x017E, 0x0178 };
+		QString out;
+		out.reserve(ba.size());
+		for (char c: ba) {
+			unsigned char u = static_cast<unsigned char>(c);
+			out.append(u >= 0x80 && u < 0xA0 ? QChar(cp1252[u - 0x80]) : QChar(u));
 		}
-		QLabel *label = new QLabel(tr("<qt>Choose the encoding for this file:</qt>"));
-		label->setWordWrap(true);
-		QVBoxLayout *vb = new QVBoxLayout(this);
-		vb->addWidget(label);
-		vb->addWidget(list);
-		setLayout(vb);
+		return out;
 	}
 
-	QTextCodec *selection(QByteArray ba) const
-	{
-		int n = list->currentRow();
-		if (n < 0) {
-			return 0;
-		} else if (n == 0) {
-			// Automatic... just try them all and pick the one that can convert
-			// in and out without losing anything with the smallest intermediate length.
-			QTextCodec *best = 0;
-			int shortest = INT_MAX;
-			foreach (QByteArray name, codecs) {
-				QTextCodec* c = QTextCodec::codecForName(name);
-				QString enc = c->toUnicode(ba);
-				if (c->fromUnicode(enc) == ba) {
-					std::cout << QString(c->name()).toStdString() << std::endl;
-					if (enc.length() < shortest) {
-						best = c;
-						shortest = enc.length();
-					}
-				}
-			}
-			return best;
-		} else {
-			return QTextCodec::codecForName(codecs.at(n-1));
+	/// Decode a byte array, guessing its encoding
+	static QString decode(QByteArray const& ba) {
+		if (ba.isEmpty()) return QString();
+		// A BOM tells us everything (UTF-8/16/32)
+		if (auto enc = QStringConverter::encodingForData(ba)) {
+			QStringDecoder decoder(*enc); // Initial BOM is skipped by default
+			return decoder(ba);
 		}
-	}
-
-	static QTextCodec* codecForContent(QByteArray ba, QWidget *parent = 0)
-	{
-		TextCodecSelector tcs(parent);
-		tcs.setModal(true);
-		tcs.exec();
-		if (tcs.result())
-			return tcs.selection(ba);
-		return 0;
-	}
-
-	static QString readAllAndHandleEncoding(QFile &file, QWidget *parent = 0)
-	{
-		QString data = "";
-		QByteArray ba = file.readAll();
-		if (!ba.isEmpty()) {
-			data = QString::fromUtf8(ba, ba.size());
-			if (data.toUtf8().size() != ba.size()) {
-				// Not UTF-8 :(
-				data = QString::fromLatin1(ba, ba.size());
-				if (data.toLatin1().size() != ba.size()) {
-					// Not Latin1 :(
-					data = QString::fromLocal8Bit(ba, ba.size());
-					if (data.toLocal8Bit().size() != ba.size()) {
-						// Not Local 8-bit :(
-						QTextCodec* codec = codecForContent(ba, parent);
-						if (codec) data = codec->toUnicode(ba);
-					}
-				}
-			}
+		// Strict UTF-8 validation
+		{
+			QStringDecoder decoder(QStringConverter::Utf8, QStringConverter::Flag::Stateless);
+			QString data = decoder(ba);
+			if (!decoder.hasError()) return data;
 		}
-		return data;
+		return fromWindows1252(ba);
 	}
 
-private:
-	QListWidget *list;
-	QList<QByteArray> codecs;
+	static QString readAllAndHandleEncoding(QFile &file, QObject* /*parent*/ = nullptr) {
+		return decode(file.readAll());
+	}
 };

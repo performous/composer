@@ -486,7 +486,7 @@ void NoteLabelManager::copy()
 	if (m_selectedNotes.isEmpty()) return;
 
 	// Sort notes (so that they get created in the right order in the other end)
-	std::list<NoteLabel*> sortedNotes = m_selectedNotes.toStdList();
+	std::list<NoteLabel*> sortedNotes(m_selectedNotes.begin(), m_selectedNotes.end());
 	sortedNotes.sort(cmpNoteLabelPtr);
 
 	// Create operations of the notes and serialize to byte array

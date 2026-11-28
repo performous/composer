@@ -13,7 +13,6 @@ extern "C" {
 	#include AVCODEC_CODEC_PAR_INCLUDE
 #endif
 	#include AVFORMAT_INCLUDE
-	#include SWSCALE_INCLUDE
 	#include SWRESAMPLE_INCLUDE
 	#include AVUTIL_INCLUDE
 	#include AVUTIL_OPT_INCLUDE

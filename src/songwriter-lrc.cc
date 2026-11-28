@@ -11,7 +11,7 @@ void LRCWriter::writeLRC(bool enhancedLRC) const {
 		throw std::runtime_error("Couldn't open target file");
 
 	QTextStream out(&f);
-	out.setCodec("UTF-8");
+	out.setEncoding(QStringConverter::Utf8);
 
 	// Meta fields
 	out << "[ti:" << (s.title.isEmpty() ? "Unknown" : s.title) << "]\n";

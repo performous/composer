@@ -6,7 +6,7 @@ FROM docker.io/library/fedora:${OS_VERSION}
 ## Enable the RPM Fusion Free Repo
 RUN dnf install -y https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-$(rpm -E %fedora).noarch.rpm &&\
     dnf install -y git cmake gcc-c++ gettext ffmpeg-devel \
-        help2man redhat-lsb rpm-build qt5-qtbase-devel qt5-qtmultimedia-devel && \
+        help2man redhat-lsb rpm-build qt6-qtbase-devel qt6-qtmultimedia-devel && \
     dnf clean all && \
     mkdir /root/composer
 

@@ -17,7 +17,7 @@ void UltraStarTXTWriter::writeTXT() const {
 	}
 
 	QTextStream out(&f);
-	out.setCodec("UTF-8");
+	out.setEncoding(QStringConverter::Utf8);
 
 	// Required fields
 	out << "#TITLE:" << (s.title.isEmpty() ? "Unknown" : s.title) << '\n';

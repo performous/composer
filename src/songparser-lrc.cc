@@ -1,6 +1,6 @@
 #include "songparser.hh"
 #include <stdexcept>
-#include <QRegExp>
+#include <QRegularExpression>
 
 // LRC has many variations: http://en.wikipedia.org/wiki/LRC_(file_format)
 // We also support Soramimi format, which differs as follows:
@@ -20,11 +20,11 @@ void SongParser::lrcParse() {
 	while (getline(line)) {
 		// LRC header tags
 		if (line.startsWith("[ar:", Qt::CaseInsensitive)) {
-			m_song.artist = line.mid(4).trimmed().remove(QRegExp("\\]$"));
+			m_song.artist = line.mid(4).trimmed().remove(QRegularExpression("\\]$"));
 		} else if (line.startsWith("[ti:", Qt::CaseInsensitive)) {
-			m_song.title = line.mid(4).trimmed().remove(QRegExp("\\]$"));
+			m_song.title = line.mid(4).trimmed().remove(QRegularExpression("\\]$"));
 		} else if (line.startsWith("[by:", Qt::CaseInsensitive)) {
-			m_song.creator = line.mid(4).trimmed().remove(QRegExp("\\]$"));
+			m_song.creator = line.mid(4).trimmed().remove(QRegularExpression("\\]$"));
 		// TODO: Gap, [offset: ?
 		} else if (line.length() >= 2 && line[1].isLetter()) {
 			// Skip unknown header tags

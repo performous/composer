@@ -13,21 +13,22 @@ AppDir:
     arch: amd64
     allow_unauthenticated: true
     sources:
-      - sourceline: deb http://archive.ubuntu.com/ubuntu/ focal main restricted universe multiverse
-      - sourceline: deb http://archive.ubuntu.com/ubuntu/ focal-updates main restricted universe multiverse
+      - sourceline: deb http://archive.ubuntu.com/ubuntu/ jammy main restricted universe multiverse
+      - sourceline: deb http://archive.ubuntu.com/ubuntu/ jammy-updates main restricted universe multiverse
     include:
       ## All of these dependencies can be found by downloading the Composer
-      ## package for Ubuntu 20.04 and doing a dpkg -I on it
+      ## package for Ubuntu 22.04 and doing a dpkg -I on it
       - libavcodec58
       - libavformat58
       - libavutil56
       - libc6
       - libgcc-s1
-      - libqt5core5a
-      - libqt5gui5
-      - libqt5multimedia5
-      - libqt5widgets5
-      - libqt5xml5
+      - libqt6core6
+      - libqt6gui6
+      - libqt6multimedia6
+      - libqt6widgets6
+      - libqt6xml6
+      - qt6-qpa-plugins
       - libstdc++6
       - libswresample3
   files:

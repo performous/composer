@@ -10,8 +10,8 @@ ARG TZ="America/New_York"
 ## Install the deps and create the build directory
 RUN apt-get update && \ 
     apt-get install -y --no-install-recommends git cmake build-essential \
-      gettext help2man libavcodec-dev libavformat-dev libswscale-dev \
-      qtbase5-dev qtmultimedia5-dev ca-certificates file && \
+      gettext help2man libavcodec-dev libavformat-dev libswresample-dev \
+      qt6-base-dev qt6-multimedia-dev libgl-dev ca-certificates file && \
     apt-get clean && \
     mkdir /root/composer
 

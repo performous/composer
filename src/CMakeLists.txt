@@ -1,53 +1,52 @@
-cmake_minimum_required(VERSION 3.10)
-cmake_policy(VERSION 3.10)
-
 set(EXENAME ${CMAKE_PROJECT_NAME})
-set(CMAKE_AUTOMOC FALSE)
 if(UNIX)
 	# On UNIX, binary name is lowercase with no spaces
 	string(TOLOWER ${EXENAME} EXENAME)
 	string(REPLACE " " "-" EXENAME ${EXENAME})
 endif()
 
-# Headers that need MOC need to be defined separately
-file(GLOB MOC_HEADER_FILES editorapp.hh notelabel.hh notegraphwidget.hh textcodecselector.hh gettingstarted.hh pitchvis.hh synth.hh)
-
-file(GLOB SOURCE_FILES "*.cc")
-file(GLOB HEADER_FILES "*.hh")
-file(GLOB RESOURCE_FILES "../*.qrc")
-file(GLOB UI_FILES "../ui/*.ui")
-
-# Find all the libs that don't require extra parameters
-
-# Final binary
-add_executable(${EXENAME})
-
-foreach(lib AVFormat SWResample SWScale Qt5Core Qt5Widgets Qt5Gui Qt5Xml Qt5Multimedia)
+find_package(Qt6 6.2 REQUIRED COMPONENTS Core Gui Widgets Xml Multimedia)
+foreach(lib AVFormat AVCodec AVUtil SWResample)
 	find_package(${lib} REQUIRED)
 	message(STATUS "${lib} includes: ${${lib}_INCLUDE_DIRS}")
-	target_include_directories(${EXENAME} SYSTEM PRIVATE ${${lib}_INCLUDE_DIRS})
-	target_link_libraries(${EXENAME} PRIVATE ${${lib}_LIBRARIES})
-endforeach(lib)
+endforeach()
 
-# Qt pre-processors
-QT5_ADD_RESOURCES(RESOURCE_SOURCES ${RESOURCE_FILES})
-QT5_WRAP_UI(UI_SOURCES ${UI_FILES} )
-QT5_WRAP_CPP(MOC_SOURCES ${MOC_HEADER_FILES})
+set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTORCC ON)
 
-target_sources(${EXENAME} PRIVATE ${HEADER_FILES} ${SOURCE_FILES} ${MOC_SOURCES} ${RESOURCE_SOURCES} ${UI_SOURCES})
+file(GLOB SOURCE_FILES CONFIGURE_DEPENDS "*.cc")
+file(GLOB HEADER_FILES CONFIGURE_DEPENDS "*.hh" "libda/*.hpp")
+file(GLOB UI_FILES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/ui/*.ui")
+list(REMOVE_ITEM SOURCE_FILES "${CMAKE_CURRENT_SOURCE_DIR}/main.cc")
 
+qt_wrap_ui(UI_SOURCES ${UI_FILES})
 
 # Generate config.hh
 configure_file(config.cmake.hh "${CMAKE_BINARY_DIR}/src/config.hh" @ONLY)
 
-target_include_directories(${EXENAME} PRIVATE ${CMAKE_BINARY_DIR}/src)
-target_include_directories(${EXENAME} PRIVATE ${CMAKE_SOURCE_DIR}/src)
+# Everything except main() goes to a static library so that the tests can link against it
+add_library(composer_core STATIC ${SOURCE_FILES} ${HEADER_FILES} ${UI_SOURCES} "${CMAKE_SOURCE_DIR}/editor.qrc")
+target_include_directories(composer_core PUBLIC ${CMAKE_BINARY_DIR}/src ${CMAKE_SOURCE_DIR}/src ${CMAKE_CURRENT_BINARY_DIR})
+foreach(lib AVFormat AVCodec AVUtil SWResample)
+	target_include_directories(composer_core SYSTEM PUBLIC ${${lib}_INCLUDE_DIRS})
+	target_link_libraries(composer_core PUBLIC ${${lib}_LIBRARIES})
+endforeach()
+target_link_libraries(composer_core PUBLIC Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Xml Qt6::Multimedia)
+target_compile_definitions(composer_core PUBLIC QT_DISABLE_DEPRECATED_UP_TO=0x050F00)
+if(MSVC)
+	target_compile_options(composer_core PUBLIC /W3 /utf-8)
+else()
+	target_compile_options(composer_core PRIVATE -Wall -Wno-sign-compare)
+endif()
 
-# We don't currently have any assets, so on Windows, we just install to the root installation folder
+add_executable(${EXENAME} WIN32 main.cc)
+target_link_libraries(${EXENAME} PRIVATE composer_core)
+
+
 if(UNIX)
 	install(TARGETS ${EXENAME} DESTINATION bin)
 	install(FILES "../platform/composer.desktop" DESTINATION "share/applications/")
 	install(FILES "../icons/composer.png" DESTINATION "share/pixmaps")
 else()
 	install(TARGETS ${EXENAME} DESTINATION .)
-endif() 
+endif()

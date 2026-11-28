@@ -104,7 +104,7 @@ void NoteLabel::mouseMoveEvent(QMouseEvent *event)
 	NoteGraphWidget* ngw = qobject_cast<NoteGraphWidget*>(parent());
 	if (m_resizing != 0 && ngw) {
 		// Resizing
-		double diffsecs = ngw->px2s(event->pos().x());
+		double diffsecs = ngw->px2s(event->position().toPoint().x());
 		if (m_resizing < 0) m_note.begin += diffsecs;  // Left side
 		else m_note.end += diffsecs - m_note.length(); // Right side
 		// Enforce minimum size
@@ -117,9 +117,9 @@ void NoteLabel::mouseMoveEvent(QMouseEvent *event)
 
 	} else if (!m_hotspot.isNull() && ngw) {
 		// Moving
-		QPoint newpos = pos() + event->pos() - m_hotspot;
-		double ds = ngw->px2s(event->pos().x() - m_hotspot.x());
-		int dn = ngw->px2n(event->pos().y()) - ngw->px2n(m_hotspot.y());
+		QPoint newpos = pos() + event->position().toPoint() - m_hotspot;
+		double ds = ngw->px2s(event->position().toPoint().x() - m_hotspot.x());
+		int dn = ngw->px2n(event->position().toPoint().y()) - ngw->px2n(m_hotspot.y());
 		NoteLabels& labels = ngw->selectedNotes();
 		for (int i = 0; i < labels.size(); ++i) {
 			NoteLabel *nl = labels[i];
@@ -128,19 +128,19 @@ void NoteLabel::mouseMoveEvent(QMouseEvent *event)
 			nl->note().note += dn;
 			nl->updateLabel();
 		}
-		ngw->updateNotes((event->pos() - m_hotspot).x() < 0);
+		ngw->updateNotes((event->position().toPoint() - m_hotspot).x() < 0);
 		// Check if we need a new hotspot, because the note was constrained
-		if (pos().x() != newpos.x()) m_hotspot = event->pos();
+		if (pos().x() != newpos.x()) m_hotspot = event->position().toPoint();
 
 	} else {
 		// Hover cursors
-		if (event->pos().x() < NoteLabel::resize_margin || event->pos().x() > width() - NoteLabel::resize_margin) {
+		if (event->position().toPoint().x() < NoteLabel::resize_margin || event->position().toPoint().x() > width() - NoteLabel::resize_margin) {
 			setCursor(QCursor(Qt::SizeHorCursor));
 		} else {
 			setCursor(QCursor(Qt::OpenHandCursor));
 		}
 	}
-	QToolTip::showText(event->globalPos(), toolTip(), this);
+	QToolTip::showText(event->globalPosition().toPoint(), toolTip(), this);
 	event->ignore(); // Propagate event to parent
 }
 

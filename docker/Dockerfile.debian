@@ -20,8 +20,8 @@ RUN if [ ${OS_VERSION} -eq 10 ]; then \
       echo 'deb https://apt.kitware.com/ubuntu/ bionic main' | tee /etc/apt/sources.list.d/kitware.list >/dev/null; fi && \
     apt-get update &&\
     apt-get install -y --no-install-recommends git cmake build-essential \
-      gettext help2man libavcodec-dev libavformat-dev libswscale-dev \
-      ca-certificates file qtbase5-dev qtmultimedia5-dev && \
+      gettext help2man libavcodec-dev libavformat-dev libswresample-dev \
+      ca-certificates file qt6-base-dev qt6-multimedia-dev libgl-dev && \
     apt-get clean && \
     mkdir /root/composer
 

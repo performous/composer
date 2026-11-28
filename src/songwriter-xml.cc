@@ -108,7 +108,7 @@ void SingStarXMLWriter::writeXML() {
 	QFile f(path + "/notes.xml");
 	if (f.open(QFile::WriteOnly)) {
 		QTextStream out(&f);
-		out.setCodec("UTF-8");
+	out.setEncoding(QStringConverter::Utf8);
 		out << xml;
 	} else throw std::runtime_error("Couldn't open target file notes.xml");
 }
