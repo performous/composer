@@ -41,8 +41,8 @@ static std::string stringFromErrorCode(int code) {
 }
 
 FFmpeg::FFmpeg(std::string const& _filename):
-  m_filename(_filename), m_quit(), m_running(), m_eof(),
-  pFormatCtx(), pAudioCodecCtx(), m_rate(48000),
+  m_filename(_filename), m_rate(48000), m_quit(), m_running(), m_eof(),
+  m_seekTarget(getNaN()), pFormatCtx(), m_resampleContext(), pAudioCodecCtx(),
   audioStream(-1)
 {
 	open(); // Throws on error
@@ -55,9 +55,11 @@ FFmpeg::~FFmpeg() {
 	audioQueue.setEof();
 	audioQueue.reset();
 	wait();
-	// TODO: use RAII for freeing resources (to prevent memory leaks)
-	QMutexLocker l(&s_avcodec_mutex); // avcodec_close is not thread-safe
-	}
+	QMutexLocker l(&s_avcodec_mutex); // Context destruction is not thread-safe
+	pAudioCodecCtx.reset();
+	m_resampleContext.reset();
+	pFormatCtx.reset();
+}
 
 double FFmpeg::duration() const {
 	double d = m_running ? pFormatCtx->duration / double(AV_TIME_BASE) : getNaN();
@@ -129,8 +131,12 @@ void FFmpeg::open() {
 	av_opt_set_int(m_resampleContext.get(), "out_sample_rate", m_rate, 0);
 	av_opt_set_int(m_resampleContext.get(), "in_sample_fmt", pAudioCodecCtx->sample_fmt, 0);
 	av_opt_set_int(m_resampleContext.get(), "out_sample_fmt", AV_SAMPLE_FMT_S16, 0);
-	swr_init(m_resampleContext.get());
-	if (!m_resampleContext) throw std::runtime_error("Cannot create resampling context");
+#if LIBAVUTIL_VERSION_INT >= AV_VERSION_INT(57, 24, 100)
+	av_channel_layout_uninit(&in_chlayout);
+	av_channel_layout_uninit(&out_chlayout);
+#endif
+	if (!m_resampleContext || swr_init(m_resampleContext.get()) < 0)
+		throw std::runtime_error("Cannot create resampling context");
 }
 
 void FFmpeg::run() {
@@ -222,17 +228,16 @@ void FFmpeg::decodeNextFrame() {
 				else if (err == AVERROR_EOF) return; // Finished file
 				else throw std::runtime_error(std::string("cannot decode audio frame. Error: ") + std::to_string(err) + " " + stringFromErrorCode(err));
 
-				//resample here!
-				int16_t * output;
-				int out_linesize;
+				// Resample to interleaved stereo S16 at m_rate
 				int out_samples = swr_get_out_samples(m_resampleContext.get(), m_frame->nb_samples);
-				av_samples_alloc((uint8_t**)&output, &out_linesize, 2, out_samples,AV_SAMPLE_FMT_S16, 0);
-				out_samples = swr_convert(m_resampleContext.get(), (uint8_t**)&output, out_samples, (const uint8_t**)&m_frame->data[0], m_frame->nb_samples);
-				std::vector<int16_t> m_output(output, output+out_samples*2);
+				if (out_samples <= 0) continue;
+				m_output.resize(std::size_t(out_samples) * 2);
+				uint8_t* outPtr = reinterpret_cast<uint8_t*>(m_output.data());
+				out_samples = swr_convert(m_resampleContext.get(), &outPtr, out_samples, (const uint8_t**)m_frame->extended_data, m_frame->nb_samples);
+				if (out_samples < 0) throw std::runtime_error("Cannot resample audio frame: " + stringFromErrorCode(out_samples));
 				// Output samples
-				int outsize = m_output.size(); /* Convert bytes into samples */ \
-				short* samples = reinterpret_cast<short*>(&m_output[0]);\
-				audioQueue.input(samples, samples + outsize, 1.0 / 32767.0);\
+				const int16_t* samples = m_output.data();
+				audioQueue.input(samples, samples + out_samples * 2, 1.0 / 32767.0);
 			}
 			while (true);
 

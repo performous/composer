@@ -50,8 +50,7 @@ int main(int argc, char *argv[])
 	// Localization
 	QString locale = QLocale::system().name();
 	QTranslator translator;
-	translator.load(locale);
-	app.installTranslator(&translator);
+	if (translator.load(locale)) app.installTranslator(&translator);
 
 	EditorApp window;
 	window.show();

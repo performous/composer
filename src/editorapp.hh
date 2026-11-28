@@ -62,7 +62,9 @@ private:
 	void setVideo(QString filepath);
 	void setBPM(double);
 	bool promptSaving();
-	void saveProject(QString fileName);
+	bool saveProject(QString fileName);
+	bool saveProjectAs();
+	bool saveCurrentProject();
 	void exportSong(QString format, QString dialogTitle);
 	void doOpStack();
 	void playButton();
@@ -113,7 +115,7 @@ public slots:
 
 	// Insert menu
 	void on_actionMusicFile_triggered();
-	void on_actionVideoFile_triggered();
+	void chooseVideoFile();
 	void on_actionAdditionalMusicFile_triggered();
 	void on_actionLyricsFromFile_triggered();
 	void on_actionLyricsFromClipboard_triggered();

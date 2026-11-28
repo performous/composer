@@ -127,8 +127,7 @@ void NoteGraphWidget::finalizeNewLyrics()
 	doOperation(Operation("COMBINER", ops));
 
 	// Make sure there is enough room
-	if (!m_notes.isEmpty())
-		setFixedWidth(std::max<int>(width(), s2px(m_songLengthInSeconds)));
+	updateWidth();
 
 	// Calculate floating note positions
 	updateNotes();
@@ -153,8 +152,8 @@ void NoteGraphWidget::scrollToFirstNote()
 void NoteGraphWidget::analyzeMusic(QString filepath, int visId)
 {
 	m_pitch[visId].reset(new PitchVis(filepath, this, visId));
-	connect(m_pitch[visId].data(), SIGNAL(renderedImage(QImage,QPoint,int)), this, SLOT(updatePixmap(QImage,QPoint,int)));
-	m_analyzeTimer = startTimer(100);
+	connect(m_pitch[visId].data(), &PitchVis::renderedImage, this, &NoteGraphWidget::updatePixmap);
+	if (!m_analyzeTimer) m_analyzeTimer = startTimer(100);
 }
 
 void NoteGraphWidget::timerEvent(QTimerEvent* event)
@@ -166,7 +165,7 @@ void NoteGraphWidget::timerEvent(QTimerEvent* event)
 
 	} else if (event->timerId() == m_analyzeTimer && m_pitch[0]) {
 		// PitchVis stuff
-		double progress = 1.0, duration;
+		double progress = 1.0, duration = 0.0;
 		for (int i = 0; i < MaxPitchVis; ++i) {
 			if (!m_pitch[i]) continue;
 			QMutexLocker locker(&m_pitch[i]->mutex);
@@ -174,10 +173,14 @@ void NoteGraphWidget::timerEvent(QTimerEvent* event)
 			if (i == 0) duration = m_pitch[i]->getDuration();
 		}
 		emit analyzeProgress(1000 * progress, 1000); // Update progress bar
-		m_songLengthInSeconds = std::max(m_songLengthInSeconds, duration);
+		if (std::isfinite(duration) && duration > m_songLengthInSeconds) {
+			m_songLengthInSeconds = duration;
+			updateWidth();
+		}
 		// Analyzing has ended?
-		if (progress == 1.0) {
+		if (progress >= 1.0) {
 			killTimer(m_analyzeTimer);
+			m_analyzeTimer = 0;
 			updatePitch();
 		}
 
@@ -221,8 +224,6 @@ void NoteGraphWidget::playbackRateChanged(qreal rate)
 
 void NoteGraphWidget::paintEvent(QPaintEvent*)
 {
-	setFixedSize(s2px(m_songLengthInSeconds), height());
-
 	// Find out the viewport
 	int x1, y1, x2, y2;
 	calcViewport(x1, y1, x2, y2);
@@ -704,7 +705,7 @@ VocalTrack NoteGraphWidget::getVocalTrack() const
 		for (int i = 0; i < m_notes.size(); ++i) {
 			notes.push_back(m_notes[i]->note());
 			track.noteMin = std::min(notes.back().note, track.noteMin);
-			track.noteMax = std::max(notes.back().note, track.noteMin);
+			track.noteMax = std::max(notes.back().note, track.noteMax);
 		}
 		track.beginTime = notes.front().begin;
 		track.endTime = notes.back().end;

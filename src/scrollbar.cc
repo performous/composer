@@ -1,57 +1,86 @@
 #include "scrollbar.hh"
 #include <QPainter>
+#include <QPainterPath>
 #include <QResizeEvent>
+#include <QStyle>
+#include <QStyleOptionSlider>
 
 ScrollBar::ScrollBar(Qt::Orientation orientation, QWidget * parent)
-: QScrollBar(orientation, parent) {
-	m_paintFunction = [](QImage&){};
-}
+: QScrollBar(orientation, parent), m_paintFunction([](QPainter&, QRect const&){}) {}
 
 ScrollBar::ScrollBar(PaintFunction const& f, Qt::Orientation orientation, QWidget * parent)
-: QScrollBar(orientation, parent) {
-	m_paintFunction = f;
+: QScrollBar(orientation, parent), m_paintFunction(f) {}
+
+QSize ScrollBar::sizeHint() const {
+	// Leave room for the overview
+	QSize s = QScrollBar::sizeHint();
+	if (orientation() == Qt::Horizontal) s.setHeight(std::max(s.height(), 34));
+	else s.setWidth(std::max(s.width(), 34));
+	return s;
+}
+
+QRect ScrollBar::grooveRect() const {
+	QStyleOptionSlider opt;
+	initStyleOption(&opt);
+	QRect r = style()->subControlRect(QStyle::CC_ScrollBar, &opt, QStyle::SC_ScrollBarGroove, this);
+	return r.isValid() ? r : rect();
+}
+
+QRect ScrollBar::sliderRect() const {
+	QStyleOptionSlider opt;
+	initStyleOption(&opt);
+	return style()->subControlRect(QStyle::CC_ScrollBar, &opt, QStyle::SC_ScrollBarSlider, this);
 }
 
 void ScrollBar::update() {
-	paint();
+	render();
 	QScrollBar::update();
 }
 
-void ScrollBar::paint() {
-	m_paintFunction(m_background);
+void ScrollBar::render() {
+	const QRect groove = grooveRect();
+	if (groove.isEmpty()) return;
+	const qreal dpr = devicePixelRatioF();
+	m_background = QImage(groove.size() * dpr, QImage::Format_ARGB32_Premultiplied);
+	m_background.setDevicePixelRatio(dpr);
+	m_background.fill(Qt::transparent);
+	QPainter painter(&m_background);
+	painter.setRenderHint(QPainter::Antialiasing);
+	m_paintFunction(painter, QRect(QPoint(0, 0), groove.size()));
 }
 
 void ScrollBar::resizeEvent(QResizeEvent * event) {
 	QScrollBar::resizeEvent(event);
-	
-	auto image = QImage(event->size(), QImage::Format_ARGB32);
-	
-	image.swap(m_background);
-	
-	paint();
+	render();
 }
 
-void ScrollBar::paintEvent(QPaintEvent* event) {
-	//QScrollBar::paintEvent(event);
-
-	const auto range = std::max(1, maximum() - minimum());
-	
+void ScrollBar::paintEvent(QPaintEvent*) {
 	QPainter painter(this);
+	painter.setRenderHint(QPainter::Antialiasing);
+	const QRect groove = grooveRect();
+	const QColor base = palette().color(QPalette::Base);
 
-	painter.drawImage(0, 0, m_background);
-	painter.setPen(QPen(Qt::gray,1));
+	// Groove background with the cached overview on top
+	painter.fillRect(rect(), palette().color(QPalette::Window));
+	QPainterPath groovePath;
+	groovePath.addRoundedRect(QRectF(groove).adjusted(0.5, 0.5, -0.5, -0.5), 4, 4);
+	painter.fillPath(groovePath, base.darker(115));
+	if (!m_background.isNull()) {
+		painter.save();
+		painter.setClipPath(groovePath);
+		painter.drawImage(groove.topLeft(), m_background);
+		painter.restore();
+	}
 
-	if(orientation() == Qt::Horizontal) {
-		const auto viewWidth = width();
-		const auto w = viewWidth * viewWidth / range;
-		const auto x = value() * (width() - w) / range;
-		
-		painter.drawRect(x, y(), w - 1, height() - 1);
-	} else {
-		const auto viewHeight = height();
-		const auto h = viewHeight * viewHeight / range;
-		const auto y = value() * (height() - h) / range;
-		
-		painter.drawRect(x(), y, width() - 1, h - 1);
+	// Visible window
+	if (maximum() > minimum()) {
+		const QRectF slider = QRectF(sliderRect()).adjusted(0.5, 1.5, -0.5, -1.5);
+		QColor fill = palette().color(QPalette::Highlight);
+		fill.setAlpha(underMouse() || isSliderDown() ? 70 : 45);
+		QColor border = palette().color(QPalette::Highlight);
+		border.setAlpha(220);
+		painter.setPen(QPen(border, 1.5));
+		painter.setBrush(fill);
+		painter.drawRoundedRect(slider, 4, 4);
 	}
 }

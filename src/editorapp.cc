@@ -11,6 +11,8 @@
 #include <QCloseEvent>
 #include <QPainter>
 #include <QSettings>
+#include <QSaveFile>
+#include <cmath>
 #include <QTimer>
 #include <QMediaPlayer>
 #include <QAudioOutput>
@@ -24,6 +26,7 @@
 #include "textcodecselector.hh"
 #include "gettingstarted.hh"
 #include "busydialog.hh"
+#include "util.hh"
 
 namespace {
 	static const QString PROJECT_SAVE_FILE_EXTENSION = "songproject"; // FIXME: Nice extension here
@@ -82,41 +85,27 @@ EditorApp::EditorApp(QWidget *parent)
 	ui.actionAbout->setIcon(QIcon::fromTheme("help-about", QIcon(":/icons/help-about.png")));
 	ui.cmdPlay->setIcon(QIcon::fromTheme("media-playback-start", QIcon(":/icons/media-playback-start.png")));
 
-	m_scrollBar = new ScrollBar([&](QImage& image){
-			image.fill(QColor(0, 0, 0, 0));
-			
-			if(!noteGraph)
-				return;
-			
-			const auto endTime = noteGraph->getSongLengthInSeconds();
-			
-			if(endTime < 1.0)
-				return;
-			
-			const auto& noteLabels = noteGraph->noteLabels();
-			//std::cout << "length: " << endTime << std::endl;
-			const static auto normalColor = QColor(255, 200, 100);
-			const static auto startColor = QColor(255, 150, 150);
-			const static auto verticalLineColor = QColor(100, 100, 100, 127);
-			
-			for(const auto& noteLabel : noteLabels) {
-				const auto& note = noteLabel->note();
-				const auto xs = note.begin * image.width() / endTime;
-				const auto xe = note.end * image.width() / endTime;
-				
-				if(xs >= image.width() || xe >= image.width())
-					continue;
-				
-				const auto y = image.height() - (note.note * image.height() / 50);
-				const auto& color = note.lineBreak ? startColor : normalColor;
-
-				if(note.lineBreak) {
-					for(auto y = 0; y < image.height(); ++y)
-						image.setPixelColor(xs, y, verticalLineColor);
+	m_scrollBar = new ScrollBar([this](QPainter& painter, QRect const& area) {
+			// Song overview: phrase starts as faint lines, notes as small bars at their pitch
+			if (!noteGraph) return;
+			const double endTime = noteGraph->getSongLengthInSeconds();
+			if (endTime < 1.0) return;
+			const double w = area.width(), h = area.height();
+			auto px = [&](double t) { return area.left() + t * w / endTime; };
+			auto py = [&](int note) { return area.top() + h - (clamp(note, 0, 47) + 0.5) * h / 48.0; };
+			const QColor phraseColor(255, 255, 255, 40);
+			const QColor noteColor(0xf0, 0xb2, 0x3c);
+			const QColor goldenColor(0xff, 0xe0, 0x66);
+			const QColor freestyleColor(0x3f, 0xb9, 0x50);
+			for (const NoteLabel* nl: noteGraph->noteLabels()) {
+				const Note& n = nl->note();
+				const double x1 = px(n.begin), x2 = std::max(px(n.end), x1 + 1.5);
+				if (n.lineBreak) {
+					painter.setPen(QPen(phraseColor, 1));
+					painter.drawLine(QPointF(x1, area.top()), QPointF(x1, area.bottom()));
 				}
-				
-				for(auto x = xs; x < xe; ++x)
-					image.setPixelColor(x, y, color);
+				const QColor& c = n.type == Note::GOLDEN ? goldenColor : n.type == Note::FREESTYLE ? freestyleColor : noteColor;
+				painter.fillRect(QRectF(x1, py(n.note) - 1.5, x2 - x1, 3), c);
 			}
 		}, Qt::Orientation::Horizontal);
 	
@@ -160,8 +149,8 @@ EditorApp::EditorApp(QWidget *parent)
 	setupNoteGraph();
 	updateNoteInfo(NULL);
 
-	connect(ui.cmdMusicFile, SIGNAL(clicked()), this, SLOT(on_actionMusicFile_triggered()));
-	connect(ui.cmdVideoFile, SIGNAL(clicked()), this, SLOT(on_actionVideoFile_triggered()));
+	connect(ui.cmdMusicFile, &QPushButton::clicked, this, &EditorApp::on_actionMusicFile_triggered);
+	connect(ui.cmdVideoFile, &QPushButton::clicked, this, &EditorApp::chooseVideoFile);
 
 	piano->updatePixmap(noteGraph);
 
@@ -393,7 +382,10 @@ void EditorApp::on_actionNew_triggered()
 		statusbarProgress->hide();
 		statusbarButton->hide();
 		ui.txtTitle->clear(); ui.txtArtist->clear(); ui.txtGenre->clear(); ui.txtYear->clear();
+		ui.txtBPM->clear();
 		ui.valMusicFile->clear();
+		ui.valVideoFile->clear();
+		synth.reset();
 		setWindowModified(false);
 	}
 	updateMenuStates();
@@ -405,7 +397,7 @@ void EditorApp::on_actionOpen_triggered()
 
 	QString fileName = QFileDialog::getOpenFileName(this, tr("Open File"),
 			latestPath,
-			tr("All supported formats") + "(*." + PROJECT_SAVE_FILE_EXTENSION + " *.xml *.mid *.ini *.txt);;" +
+			tr("All supported formats") + " (*." + PROJECT_SAVE_FILE_EXTENSION + " *.xml *.mid *.ini *.txt *.lrc);;" +
 			tr("Project files") +" (*." + PROJECT_SAVE_FILE_EXTENSION + ") ;;" +
 			tr("SingStar XML") + " (*.xml);;" +
 			tr("Frets on Fire MIDI") + " (*.mid *.ini);;" +
@@ -472,24 +464,33 @@ void EditorApp::openFile(QString fileName)
 
 void EditorApp::on_actionSave_triggered()
 {
-	if (projectFileName.isEmpty()) on_actionSaveAs_triggered();
-	else saveProject(projectFileName);
+	saveCurrentProject();
 }
 
 void EditorApp::on_actionSaveAs_triggered()
 {
+	saveProjectAs();
+}
+
+bool EditorApp::saveCurrentProject()
+{
+	if (projectFileName.isEmpty()) return saveProjectAs();
+	return saveProject(projectFileName);
+}
+
+bool EditorApp::saveProjectAs()
+{
 	QString fileName = QFileDialog::getSaveFileName(this, tr("Save Project"),
 			latestPath,
-			tr("Project files ") + "(*." + PROJECT_SAVE_FILE_EXTENSION + ");;" +
+			tr("Project files") + " (*." + PROJECT_SAVE_FILE_EXTENSION + ");;" +
 			tr("All files") + " (*)");
-	if (!fileName.isNull()) {
-		// Add the correct suffix if it is missing
-		QFileInfo finfo(fileName);
-		latestPath = finfo.path();
-		if (finfo.suffix() != PROJECT_SAVE_FILE_EXTENSION)
-			fileName += "." + PROJECT_SAVE_FILE_EXTENSION;
-		saveProject(fileName);
-	}
+	if (fileName.isEmpty()) return false;
+	// Add the correct suffix if it is missing
+	QFileInfo finfo(fileName);
+	latestPath = finfo.path();
+	if (finfo.suffix() != PROJECT_SAVE_FILE_EXTENSION)
+		fileName += "." + PROJECT_SAVE_FILE_EXTENSION;
+	return saveProject(fileName);
 }
 
 bool EditorApp::promptSaving()
@@ -501,7 +502,7 @@ bool EditorApp::promptSaving()
 			QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel);
 		switch(b) {
 		case QMessageBox::Yes:
-			on_actionSave_triggered();
+			return saveCurrentProject(); // Cancelling the save dialog must not discard changes
 		case QMessageBox::No:
 			return true;
 		default:
@@ -512,18 +513,21 @@ bool EditorApp::promptSaving()
 }
 
 namespace {
-
+	/// Format a BPM value with up to three decimals, locale independent (e.g. 120, 120.05)
 	QString toQString(double d) {
-		const auto a = floor(d);
-		const auto b = (d - a) * 1000;	
-		
-		return QString(std::to_string(static_cast<int>(a)).c_str()) + "." + QString(std::to_string(static_cast<int>(b)).c_str());
+		if (!std::isfinite(d)) d = 0.0;
+		QString s = QString::number(d, 'f', 3);
+		while (s.endsWith('0')) s.chop(1);
+		if (s.endsWith('.')) s.chop(1);
+		return s;
 	}
 }
 
-void EditorApp::saveProject(QString fileName)
+bool EditorApp::saveProject(QString fileName)
 {
-	QFile f(fileName);
+	updateSongMeta(); // Make sure the stuff in textboxes is included
+	QSaveFile f(fileName); // Atomic: a failed save never truncates the previous project
+	bool ok = false;
 	if (f.open(QFile::WriteOnly)) {
 		QDataStream out(&f);
 		out.setVersion(PROJECT_SAVE_FILE_STREAM_VERSION);
@@ -542,11 +546,16 @@ void EditorApp::saveProject(QString fileName)
 			<< Operation("META", "VIDEOFILE", song->video)
 			<< Operation("META", "BPM", toQString(song->bpm));
 
+		ok = out.status() == QDataStream::Ok && f.commit();
+	}
+	if (ok) {
 		projectFileName = fileName;
 		setWindowModified(false);
+		statusBarMessage(tr("Saved %1").arg(QDir::toNativeSeparators(fileName)));
 	} else
-		QMessageBox::critical(this, tr("Error saving file!"), tr("Couldn't open file %1 for saving.").arg(fileName));
+		QMessageBox::critical(this, tr("Error saving file!"), tr("Couldn't save the project to %1:\n%2").arg(fileName, f.errorString()));
 	updateMenuStates();
+	return ok;
 }
 
 void EditorApp::exportSong(QString format, QString dialogTitle)
@@ -710,7 +719,7 @@ void EditorApp::setVideo(QString filepath)
 
 void EditorApp::setBPM(double bpm)
 {
-	ui.txtBPM->setText(std::to_string(bpm).c_str());
+	ui.txtBPM->setText(toQString(bpm));
 	song->bpm = bpm;
 	setWindowModified(true);
 	updateMenuStates();
@@ -729,7 +738,7 @@ void EditorApp::on_actionMusicFile_triggered()
 	}
 }
 
-void EditorApp::on_actionVideoFile_triggered()
+void EditorApp::chooseVideoFile()
 {
 	QString fileName = QFileDialog::getOpenFileName(this, tr("Open File"),
 			latestPath,
@@ -1016,7 +1025,7 @@ void EditorApp::on_cmdSplit_clicked()
 
 void EditorApp::on_cmdInsert_clicked()
 {
-	if (noteGraph) noteGraph->createNote(noteGraph->selectedNote()->note().end);
+	if (noteGraph && noteGraph->selectedNote()) noteGraph->createNote(noteGraph->selectedNote()->note().end);
 }
 
 void EditorApp::on_cmbNoteType_activated(int index)
@@ -1111,18 +1120,12 @@ AboutDialog::AboutDialog(QWidget* parent)
 	// Populate Authors tab
 	{
 		QFile f(":/docs/Authors.txt");
-		f.open(QIODevice::ReadOnly);
-		QTextStream in(&f);
-		in.setEncoding(QStringConverter::Utf8);
-		txtAuthors->setPlainText(in.readAll());
+		if (f.open(QIODevice::ReadOnly)) txtAuthors->setPlainText(QString::fromUtf8(f.readAll()));
 	}
 	// Populate License text
 	{
 		QFile f(":/docs/License.txt");
-		f.open(QIODevice::ReadOnly);
-		QTextStream in(&f);
-		in.setEncoding(QStringConverter::Utf8);
-		txtLicense->setPlainText(in.readAll());
+		if (f.open(QIODevice::ReadOnly)) txtLicense->setPlainText(QString::fromUtf8(f.readAll()));
 	}
 
 	connect(cmdClose, SIGNAL(clicked()), this, SLOT(accept()));
@@ -1168,7 +1171,7 @@ void Piano::updatePixmap(NoteGraphWidget *ngw)
 		QPainter painter(&image);
 		MusicalScale scale;
 		QPen pen; pen.setWidth(2);
-		int y;
+		int y = 0;
 		int w = image.width();
 		// Render only the white keys first
 		for (int i = -1; i < notes; ++i) {
@@ -1209,7 +1212,7 @@ void Piano::mousePressEvent(QMouseEvent *event)
 	if (!m_player) return;
 	QByteArray ba;
 	int n = round((NoteGraphWidget::Height - event->position().toPoint().y()) / 16.0);
-	Synth::createBuffer(ba, n % 12, 0.4);
+	Synth::createBuffer(ba, n, 0.4);
 	m_player->play(ba);
 }
 

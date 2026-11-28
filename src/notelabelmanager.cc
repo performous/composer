@@ -20,7 +20,7 @@
 
 
 NoteLabelManager::NoteLabelManager(QWidget *parent)
-	: QLabel(parent), m_selectedAction(NONE), m_pixelsPerSecond(ppsNormal), m_songLengthInSeconds(10.0)
+	: QLabel(parent), m_pixelsPerSecond(ppsNormal), m_selectedAction(NONE), m_songLengthInSeconds(10.0)
 {
 	// Determine NoteLabel height
 	NoteLabel templabel(Note(" "), NULL);
@@ -31,6 +31,13 @@ NoteLabelManager::NoteLabelManager(QWidget *parent)
 void NoteLabelManager::reset()
 {
 	m_songLengthInSeconds = 10;
+	updateWidth();
+}
+
+void NoteLabelManager::updateWidth()
+{
+	const int w = std::max(s2px(m_songLengthInSeconds), 1);
+	if (w != width()) setFixedSize(w, height());
 }
 
 void NoteLabelManager::clearNotes()
@@ -236,18 +243,19 @@ void NoteLabelManager::del(NoteLabel *note)
 
 	// If delete is directed to a selected note, all selected notes will be deleted
 	if (note->isSelected()) {
-		int i = 0; // We need this after the loop
-		for (; i < m_selectedNotes.size(); ++i) {
+		const NoteLabels toDelete = m_selectedNotes; // DEL removes notes from the selection
+		for (NoteLabel* nl: toDelete) {
 			Operation op("DEL");
-			op << getNoteLabelId(m_selectedNotes[i]);
-			doOperation(op);
+			op << getNoteLabelId(nl);
+			doOperation(op, Operation::NO_UPDATE);
 		}
 		// Combine to one undo operation
-		if (i > 1) {
-			doOperation(Operation("COMBINER", i));
+		if (toDelete.size() > 1) {
+			doOperation(Operation("COMBINER", int(toDelete.size())), Operation::NO_UPDATE);
 		}
 		// Clear all
-		m_selectedNotes.clear();
+		selectNote(nullptr);
+		updateNotes();
 
 	} else {
 		// Here we have non-selected note up for deletion
@@ -322,6 +330,7 @@ void NoteLabelManager::setLineBreak(NoteLabel *note, bool state)
 	if (m_selectedNotes.size() == 1 || !note->isSelected()) {
 		if (note->isLineBreak() == state) return;
 		doOperation(Operation("LINEBREAK", getNoteLabelId(note), state), Operation::NO_UPDATE);
+		return;
 	}
 
 	// Multiple notes selected: apply to all
@@ -365,7 +374,7 @@ void NoteLabelManager::doOperation(const Operation& op, int flags)
 				newnote.end = op.d(4); // end
 				newnote.note = op.i(5); // note
 				newnote.lineBreak = op.b(7); // lineBreak
-				newnote.type = Note::types[op.i(8)]; // note type
+				newnote.type = Note::typeFromInt(op.i(8)); // note type
 				NoteLabel *newLabel = new NoteLabel(
 					newnote, // Note(lyric)
 					this, // parent
@@ -377,11 +386,15 @@ void NoteLabelManager::doOperation(const Operation& op, int flags)
 				else m_notes.insert(id, newLabel);
 				if (flags & Operation::SELECT_NEW) selectNote(newLabel, false);
 			} else {
-				NoteLabel *n = m_notes.at(op.i(1));
+				const int idx = op.i(1);
+				if (idx < 0 || idx >= m_notes.size())
+					throw std::runtime_error("Note index out of range");
+				NoteLabel *n = m_notes.at(idx);
 				if (n) {
 					if (action == "DEL") {
+						m_selectedNotes.removeAll(n);
 						n->close();
-						m_notes.removeAt(op.i(1));
+						m_notes.removeAt(idx);
 					} else if (action == "MOVE") {
 						if(op.i(1) > 0) {
 							NoteLabel *previous = m_notes.at(op.i(1) -1);
@@ -408,8 +421,8 @@ void NoteLabelManager::doOperation(const Operation& op, int flags)
 					}
 				}
 			}
-		} catch (std::runtime_error&) {
-			std::cerr << "Error! Invalid operation: " << op.dump() << std::endl;
+		} catch (std::runtime_error& e) {
+			std::cerr << "Error! Invalid operation (" << e.what() << "): " << op.dump() << std::endl;
 		}
 
 		if (!(flags & Operation::NO_UPDATE))
@@ -446,7 +459,7 @@ void NoteLabelManager::zoom(float steps, double focalSecs) {
 		m_pixelsPerSecond = pps;
 	}
 
-	setFixedSize(s2px(m_songLengthInSeconds), height());
+	updateWidth();
 
 	// Update scroll bar position
 	scrollArea->horizontalScrollBar()->setValue(s2px(focalSecs) - focalFactor * scrollArea->width());
