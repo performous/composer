@@ -4,11 +4,21 @@
 #include <QPalette>
 #include <QStyle>
 #include <QStyleFactory>
+#include <QWidget>
 
 namespace {
 	QString g_platformStyle;
 	QPalette g_platformPalette;
 	bool g_saved = false;
+
+	/// Rules used by both themes. The object names are repeated so that the
+	/// highlight wins over the dark theme's rule for those labels.
+	const char* const commonStyleSheet = R"(
+QLabel[highlighted="true"], QLabel#lblPlayback[highlighted="true"], QLabel#lblTiming[highlighted="true"],
+QLabel#lblTools[highlighted="true"], QLabel#lblNoteProperties[highlighted="true"] {
+	background-color: #e5484d; color: white; font-weight: bold;
+}
+)";
 
 	const char* const darkStyleSheet = R"(
 QToolTip { color: #e6e8ee; background: #262a33; border: 1px solid #343945; padding: 4px; }
@@ -60,7 +70,7 @@ void Theme::apply(QApplication& app, bool dark) {
 		g_saved = true;
 	}
 	if (!dark) {
-		app.setStyleSheet(QString());
+		app.setStyleSheet(commonStyleSheet);
 		if (QStyle* s = QStyleFactory::create(g_platformStyle)) app.setStyle(s);
 		app.setPalette(g_platformPalette);
 		return;
@@ -93,5 +103,14 @@ void Theme::apply(QApplication& app, bool dark) {
 		p.setColor(QPalette::Disabled, role, QColor(0x5a, 0x60, 0x70));
 	p.setColor(QPalette::Disabled, QPalette::Highlight, QColor(0x34, 0x39, 0x45));
 	app.setPalette(p);
-	app.setStyleSheet(darkStyleSheet);
+	app.setStyleSheet(QString(darkStyleSheet) + commonStyleSheet);
+}
+
+void Theme::setHighlighted(QWidget* widget, bool state) {
+	if (widget->property("highlighted").toBool() == state) return;
+	widget->setProperty("highlighted", state);
+	// Dynamic properties are only re-evaluated by the style sheet on a re-polish
+	widget->style()->unpolish(widget);
+	widget->style()->polish(widget);
+	widget->update();
 }

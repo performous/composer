@@ -44,7 +44,7 @@ private:
 	int contentOffset() const;
 	QRect visibleArea() const;
 	int noteAt(int y) const;
-	BufferPlayer *m_player;
+	BufferPlayer *m_player = nullptr;
 	NoteGraphWidget *m_ngw = nullptr;
 	QScrollArea *m_scroller = nullptr;
 	int m_hover = -1;
@@ -170,19 +170,19 @@ private slots:
 	
 private:
 	Ui::EditorApp ui;
-	GettingStartedDialog *gettingStarted;
-	NoteGraphWidget *noteGraph;
+	GettingStartedDialog *gettingStarted = nullptr;
+	NoteGraphWidget *noteGraph = nullptr;
 	OperationStack opStack;
 	OperationStack redoStack;
 	QScopedPointer<Song> song;
-	QMediaPlayer *player;
+	QMediaPlayer *player = nullptr;
 	QAudioOutput *audioOutput = nullptr;
 	QAction *actionPlay = nullptr;
 	QLabel *timeLabel = nullptr;
 	QMenu *recentMenu = nullptr;
-	BufferPlayer *bufferPlayers[2];
+	BufferPlayer *bufferPlayers[2] = {nullptr, nullptr};
 	QScopedPointer<Synth> synth;
-	Piano *piano;
+	Piano *piano = nullptr;
 	QProgressBar *statusbarProgress;
 	QPushButton *statusbarButton;
 	QString projectFileName;

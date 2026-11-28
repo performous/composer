@@ -116,6 +116,7 @@ class NoteGraphWidget: public NoteLabelManager
 	Q_OBJECT
 
 public:
+	static const int NoteCount = 48; ///< Notes on the graph and the piano: 0 is C2, 47 is B5
 	static const int Height;
 
 	NoteGraphWidget(QWidget *parent = 0);
@@ -186,7 +187,7 @@ private:
 	qreal m_playbackRate;
 	QPixmap m_pixmap[MaxPitchVis];
 	QPoint m_pixmapPos[MaxPitchVis];
-	QWidget* m_pitchOverlay; ///< Draws the pitch curves above the notes
+	QWidget* m_pitchOverlay = nullptr; ///< Draws the pitch curves above the notes
 	bool m_wasEmpty = true; ///< For repainting the empty state hint
 	friend class PitchOverlay;
 };

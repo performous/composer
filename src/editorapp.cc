@@ -116,7 +116,7 @@ EditorApp::EditorApp(QWidget *parent)
 			if (endTime < 1.0) return;
 			const double w = area.width(), h = area.height();
 			auto px = [&](double t) { return area.left() + t * w / endTime; };
-			auto py = [&](int note) { return area.top() + h - (clamp(note, 0, 47) + 0.5) * h / 48.0; };
+			auto py = [&](int note) { return area.top() + h - (clamp(note, 0, NoteGraphWidget::NoteCount - 1) + 0.5) * h / double(NoteGraphWidget::NoteCount); };
 			const QColor phraseColor(255, 255, 255, 40);
 			const QColor noteColor(0xf0, 0xb2, 0x3c);
 			const QColor goldenColor(0xff, 0xe0, 0x66);
@@ -1107,7 +1107,6 @@ void EditorApp::on_chkLineBreak_clicked(bool checked)
 
 void EditorApp::highlightLabel(QString id)
 {
-	const QString style = "background-color: #f00; font-weight: bold";
 	clearLabelHighlights();
 
 	// Set correct tab
@@ -1116,11 +1115,11 @@ void EditorApp::highlightLabel(QString id)
 
 	// Color the labels
 	if (id == "TIMING") {
-		ui.lblPlayback->setStyleSheet(style);
-		ui.lblTiming->setStyleSheet(style);
+		Theme::setHighlighted(ui.lblPlayback, true);
+		Theme::setHighlighted(ui.lblTiming, true);
 	} else if (id == "TUNING") {
-		ui.lblTools->setStyleSheet(style);
-		ui.lblNoteProperties->setStyleSheet(style);
+		Theme::setHighlighted(ui.lblTools, true);
+		Theme::setHighlighted(ui.lblNoteProperties, true);
 	}
 
 	// Clear highlights after a while
@@ -1129,10 +1128,8 @@ void EditorApp::highlightLabel(QString id)
 
 void EditorApp::clearLabelHighlights()
 {
-	ui.lblPlayback->setStyleSheet("");
-	ui.lblTiming->setStyleSheet("");
-	ui.lblTools->setStyleSheet("");
-	ui.lblNoteProperties->setStyleSheet("");
+	for (QWidget* w: {ui.lblPlayback, ui.lblTiming, ui.lblTools, ui.lblNoteProperties})
+		Theme::setHighlighted(w, false);
 }
 
 void EditorApp::closeEvent(QCloseEvent *event)
@@ -1270,9 +1267,10 @@ void EditorApp::updateRecentMenu()
 }
 
 namespace {
-	const QStringList audioSuffixes = { "mp3", "ogg", "oga", "opus", "wav", "flac", "m4a", "aac", "wma" };
-	const QStringList videoSuffixes = { "avi", "mpg", "mpeg", "flv", "mov", "mp4", "mkv", "m4v", "webm" };
-	const QStringList songSuffixes = { "xml", "ini", "mid", "lrc", "txt" };
+	// File types accepted when dropped on the window (lookup only, never shown)
+	const QStringList audioSuffixes = { "aac", "flac", "m4a", "mp3", "oga", "ogg", "opus", "wav", "wma" };
+	const QStringList videoSuffixes = { "avi", "flv", "m4v", "mkv", "mov", "mp4", "mpeg", "mpg", "webm" };
+	const QStringList songSuffixes = { "ini", "lrc", "mid", "txt", "xml" };
 }
 
 void EditorApp::dragEnterEvent(QDragEnterEvent *event)
@@ -1411,7 +1409,7 @@ void Piano::paintEvent(QPaintEvent*)
 	QSet<int> selected;
 	if (m_ngw) for (const NoteLabel* nl: m_ngw->selectedNotes()) selected.insert(nl->note().note);
 
-	for (int n = 0; n < 48; ++n) {
+	for (int n = 0; n < NoteGraphWidget::NoteCount; ++n) {
 		const int yc = offset + NoteGraphWidget::Height - 16 * n;
 		const QRect row(0, yc - 8, w, 16);
 		if (!row.intersects(area)) continue;
@@ -1449,7 +1447,7 @@ void Piano::mousePressEvent(QMouseEvent *event)
 {
 	if (!m_player || !visibleArea().contains(event->position().toPoint())) return;
 	const int n = noteAt(int(event->position().y()));
-	if (n < 0 || n >= 48) return;
+	if (n < 0 || n >= NoteGraphWidget::NoteCount) return; // Clicked outside the piano's keys
 	QByteArray ba;
 	Synth::createBuffer(ba, n, 0.4);
 	m_player->play(ba);
@@ -1460,7 +1458,7 @@ void Piano::mouseMoveEvent(QMouseEvent *event)
 	const int n = visibleArea().contains(event->position().toPoint()) ? noteAt(int(event->position().y())) : -1;
 	if (n != m_hover) {
 		m_hover = n;
-		if (n >= 0 && n < 48) setToolTip(Theme::noteName(n));
+		if (n >= 0 && n < NoteGraphWidget::NoteCount) setToolTip(Theme::noteName(n));
 		update();
 	}
 }
