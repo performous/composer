@@ -35,6 +35,13 @@ QCheckBox::indicator:hover { border-color: #8b92a3; }
 QCheckBox::indicator:checked { background: #f0b23c; border-color: #f0b23c; }
 QCheckBox::indicator:disabled { border-color: #343945; background: #1d2027; }
 QCheckBox::indicator:checked:disabled { background: #6b5a35; border-color: #6b5a35; }
+QToolBar { background: #1d2027; border: none; border-bottom: 1px solid #262a33; spacing: 3px; padding: 3px 6px; }
+QToolBar::separator { width: 1px; background: #343945; margin: 4px 6px; }
+QToolButton { border: 1px solid transparent; border-radius: 6px; padding: 4px; }
+QToolButton:hover { background: #262a33; border-color: #343945; }
+QToolButton:pressed { background: #15171c; }
+QToolButton::menu-indicator { image: none; }
+QLabel#timeLabel { color: #f0b23c; }
 QMenu::separator { height: 1px; background: #343945; margin: 4px 8px; }
 )";
 }

@@ -12,6 +12,12 @@
 #include <QPainter>
 #include <QSettings>
 #include <QSaveFile>
+#include <QToolBar>
+#include <QToolButton>
+#include <QFontDatabase>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QLabel>
 #include <cmath>
 #include <QTimer>
 #include <QMediaPlayer>
@@ -128,6 +134,18 @@ EditorApp::EditorApp(QWidget *parent)
 	
 	ui.noteGraphScroller->setHorizontalScrollBar(m_scrollBar);
 	
+	setupToolBar();
+	setupRecentFiles();
+	setAcceptDrops(true);
+	ui.actionRedo->setShortcuts({ QKeySequence("Ctrl+Shift+Z"), QKeySequence("Ctrl+Y") });
+	ui.actionSaveAs->setShortcut(QKeySequence::SaveAs);
+
+	// Give the note graph the space, the controls below only what they need
+	ui.tabWidget->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+	ui.verticalSpacer->changeSize(0, 0, QSizePolicy::Minimum, QSizePolicy::Minimum);
+	ui.verticalSpacer_2->changeSize(0, 0, QSizePolicy::Minimum, QSizePolicy::Minimum);
+	if (QBoxLayout* vl = qobject_cast<QBoxLayout*>(ui.centralwidget->layout())) vl->setStretchFactor(ui.topFrame, 1);
+
 	// Statusbar stuff
 	statusbarButton = new QPushButton(NULL);
 	ui.statusbar->addPermanentWidget(statusbarButton);
@@ -153,6 +171,7 @@ EditorApp::EditorApp(QWidget *parent)
 	connect(player, &QMediaPlayer::errorOccurred, this, &EditorApp::playerError);
 	connect(player, &QMediaPlayer::metaDataChanged, this, &EditorApp::metaDataChanged);
 	connect(player, &QMediaPlayer::playbackRateChanged, this, &EditorApp::playbackRateChanged);
+	connect(player, &QMediaPlayer::durationChanged, this, [this] { updateTimeLabel(player->position()); });
 
 	// The piano keys
 	piano = new Piano(ui.topFrame);
@@ -213,6 +232,8 @@ void EditorApp::setupNoteGraph()
 	noteGraph->setSeekHandleWrapToViewport(ui.chkGrabSeekHandle->isChecked());
 	connect(noteGraph, SIGNAL(analyzeProgress(int, int)), this, SLOT(analyzeProgress(int, int)));
 	connect(noteGraph, SIGNAL(seeked(qint64)), player, SLOT(setPosition(qint64)));
+	connect(noteGraph, &NoteGraphWidget::togglePlayback, this, &EditorApp::on_cmdPlay_clicked);
+	connect(noteGraph, &NoteGraphWidget::seeked, this, &EditorApp::updateTimeLabel);
 }
 
 void EditorApp::updatedNotes()
@@ -405,6 +426,7 @@ void EditorApp::on_actionNew_triggered()
 		ui.valMusicFile->clear();
 		ui.valVideoFile->clear();
 		synth.reset();
+		updateTimeLabel(0);
 		setWindowModified(false);
 	}
 	updateMenuStates();
@@ -457,6 +479,7 @@ void EditorApp::openFile(QString fileName)
 							setWindowModified(false);
 							updateNoteInfo(NULL); // Title bar
 							if (noteGraph) noteGraph->scrollToFirstNote();
+							addRecentFile(fileName);
 						} else
 							QMessageBox::critical(this, tr("Error opening file!"), tr("Unsupported project file version in %1").arg(fileName));
 					} else
@@ -480,6 +503,7 @@ void EditorApp::openFile(QString fileName)
 					statusBarMessage(tr("Loaded %1 with its music %2").arg(finfo.fileName(), QFileInfo(songMusic).fileName()));
 				}
 				if (!songVideo.isEmpty() && QFileInfo::exists(songVideo)) setVideo(songVideo);
+				addRecentFile(fileName);
 			}
 		} catch (const std::exception& e) {
 			QMessageBox::critical(this, tr("Error loading file!"), e.what());
@@ -578,6 +602,7 @@ bool EditorApp::saveProject(QString fileName)
 	if (ok) {
 		projectFileName = fileName;
 		setWindowModified(false);
+		addRecentFile(fileName);
 		statusBarMessage(tr("Saved %1").arg(QDir::toNativeSeparators(fileName)));
 	} else
 		QMessageBox::critical(this, tr("Error saving file!"), tr("Couldn't save the project to %1:\n%2").arg(fileName, f.errorString()));
@@ -955,11 +980,19 @@ void EditorApp::playButton()
 		ui.cmdPlay->setText(tr("Pause (P)"));
 		ui.cmdPlay->setIcon(QIcon::fromTheme("media-playback-pause", QIcon(":/icons/media-playback-pause.png")));
 		ui.cmdPlay->setShortcut(QKeySequence("P"));
+		if (actionPlay) {
+			actionPlay->setText(tr("Pause"));
+			actionPlay->setIcon(ui.cmdPlay->icon());
+		}
 		if (ui.chkSynth->isChecked()) on_chkSynth_clicked(true);
 	} else {
 		ui.cmdPlay->setText(tr("Play (P)"));
 		ui.cmdPlay->setIcon(QIcon::fromTheme("media-playback-start", QIcon(":/icons/media-playback-start.png")));
 		ui.cmdPlay->setShortcut(QKeySequence("P"));
+		if (actionPlay) {
+			actionPlay->setText(tr("Play"));
+			actionPlay->setIcon(ui.cmdPlay->icon());
+		}
 		on_chkSynth_clicked(false);
 	}
 }
@@ -990,6 +1023,7 @@ void EditorApp::on_cmdPlay_clicked()
 
 void EditorApp::audioTick(qint64 time)
 {
+	updateTimeLabel(time);
 	if (noteGraph && player)
 		noteGraph->updateMusicPos(time, (player->playbackState() == QMediaPlayer::PlayingState ? true : false));
 
@@ -1134,6 +1168,163 @@ void EditorApp::writeSettings()
  }
 
 
+
+void EditorApp::setupToolBar()
+{
+	QToolBar* tb = addToolBar(tr("Main"));
+	tb->setObjectName("mainToolBar");
+	tb->setMovable(false);
+	tb->setIconSize(QSize(20, 20));
+	tb->setToolButtonStyle(Qt::ToolButtonIconOnly);
+	tb->addAction(ui.actionNew);
+	tb->addAction(ui.actionOpen);
+	tb->addAction(ui.actionSave);
+	tb->addSeparator();
+	tb->addAction(ui.actionUndo);
+	tb->addAction(ui.actionRedo);
+	tb->addSeparator();
+	actionPlay = tb->addAction(ui.cmdPlay->icon(), tr("Play"));
+	actionPlay->setToolTip(tr("Play / pause (Space in the note graph, P anywhere)"));
+	connect(actionPlay, &QAction::triggered, this, &EditorApp::on_cmdPlay_clicked);
+	timeLabel = new QLabel(this);
+	timeLabel->setObjectName("timeLabel");
+	timeLabel->setToolTip(tr("Playback position / song length"));
+	QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+	mono.setPointSizeF(QFont().pointSizeF() * 1.1);
+	timeLabel->setFont(mono);
+	timeLabel->setContentsMargins(10, 0, 10, 0);
+	tb->addWidget(timeLabel);
+	updateTimeLabel(0);
+	tb->addSeparator();
+	tb->addAction(ui.actionZoomOut);
+	tb->addAction(ui.actionResetZoom);
+	tb->addAction(ui.actionZoomIn);
+	tb->addSeparator();
+	tb->addAction(ui.actionMusicFile);
+	tb->addAction(ui.actionLyricsFromFile);
+	QToolButton* exportButton = new QToolButton(this);
+	exportButton->setIcon(QIcon::fromTheme("document-export", QIcon::fromTheme("document-save-as", QIcon(":/icons/document-save-as.png"))));
+	exportButton->setToolTip(tr("Export the song"));
+	exportButton->setMenu(ui.menuExport);
+	exportButton->setPopupMode(QToolButton::InstantPopup);
+	tb->addWidget(exportButton);
+}
+
+void EditorApp::updateTimeLabel(qint64 position)
+{
+	if (!timeLabel) return;
+	auto fmt = [](qint64 ms) {
+		ms = std::max<qint64>(0, ms);
+		return QString("%1:%2.%3").arg(ms / 60000).arg((ms / 1000) % 60, 2, 10, QChar('0')).arg((ms / 100) % 10);
+	};
+	const qint64 duration = player ? player->duration() : 0;
+	timeLabel->setText(fmt(position) + " / " + (duration > 0 ? fmt(duration) : QString("-:--.-")));
+}
+
+void EditorApp::setupRecentFiles()
+{
+	recentMenu = new QMenu(tr("Open &recent"), this);
+	recentMenu->setIcon(ui.actionOpen->icon());
+	// Right below "Open..."
+	const QList<QAction*> actions = ui.menuFile->actions();
+	const int openIndex = actions.indexOf(ui.actionOpen);
+	QAction* before = (openIndex >= 0 && openIndex + 1 < actions.size()) ? actions[openIndex + 1] : ui.actionSave;
+	ui.menuFile->insertMenu(before, recentMenu);
+	updateRecentMenu();
+}
+
+void EditorApp::addRecentFile(const QString& fileName)
+{
+	QSettings settings;
+	QStringList files = settings.value("recentFiles").toStringList();
+	const QString path = QFileInfo(fileName).absoluteFilePath();
+	files.removeAll(path);
+	files.prepend(path);
+	while (files.size() > 10) files.removeLast();
+	settings.setValue("recentFiles", files);
+	updateRecentMenu();
+}
+
+void EditorApp::updateRecentMenu()
+{
+	if (!recentMenu) return;
+	recentMenu->clear();
+	const QStringList files = QSettings().value("recentFiles").toStringList();
+	int n = 0;
+	for (const QString& f: files) {
+		if (!QFileInfo::exists(f)) continue;
+		QAction* a = recentMenu->addAction(QString("&%1  %2").arg(++n % 10).arg(QFileInfo(f).fileName()));
+		a->setStatusTip(QDir::toNativeSeparators(f));
+		a->setToolTip(QDir::toNativeSeparators(f));
+		connect(a, &QAction::triggered, this, [this, f] { if (promptSaving()) openFile(f); });
+	}
+	if (recentMenu->isEmpty()) recentMenu->addAction(tr("(none)"))->setEnabled(false);
+	else {
+		recentMenu->addSeparator();
+		connect(recentMenu->addAction(tr("Clear list")), &QAction::triggered, this, [this] {
+			QSettings().remove("recentFiles");
+			updateRecentMenu();
+		});
+	}
+}
+
+namespace {
+	const QStringList audioSuffixes = { "mp3", "ogg", "oga", "opus", "wav", "flac", "m4a", "aac", "wma" };
+	const QStringList videoSuffixes = { "avi", "mpg", "mpeg", "flv", "mov", "mp4", "mkv", "m4v", "webm" };
+	const QStringList songSuffixes = { "xml", "ini", "mid", "lrc", "txt" };
+}
+
+void EditorApp::dragEnterEvent(QDragEnterEvent *event)
+{
+	if (!event->mimeData()->hasUrls()) return;
+	for (const QUrl& url: event->mimeData()->urls()) {
+		const QString suffix = QFileInfo(url.toLocalFile()).suffix().toLower();
+		if (audioSuffixes.contains(suffix) || videoSuffixes.contains(suffix) || songSuffixes.contains(suffix)
+		  || suffix == PROJECT_SAVE_FILE_EXTENSION) {
+			event->acceptProposedAction();
+			return;
+		}
+	}
+}
+
+void EditorApp::dropEvent(QDropEvent *event)
+{
+	event->acceptProposedAction();
+	// Process songs first so that a dropped music file is not replaced by the song's own
+	QList<QUrl> urls = event->mimeData()->urls();
+	std::stable_sort(urls.begin(), urls.end(), [](QUrl const& a, QUrl const& b) {
+		auto isAudio = [](QUrl const& u) { return audioSuffixes.contains(QFileInfo(u.toLocalFile()).suffix().toLower()); };
+		return !isAudio(a) && isAudio(b);
+	});
+	for (const QUrl& url: urls) openDroppedFile(url.toLocalFile());
+}
+
+void EditorApp::openDroppedFile(const QString& fileName)
+{
+	if (fileName.isEmpty()) return;
+	QFileInfo finfo(fileName);
+	const QString suffix = finfo.suffix().toLower();
+	latestPath = finfo.path();
+	if (audioSuffixes.contains(suffix)) {
+		setMusic(fileName);
+	} else if (videoSuffixes.contains(suffix)) {
+		setVideo(fileName);
+	} else if (suffix == PROJECT_SAVE_FILE_EXTENSION) {
+		if (promptSaving()) openFile(fileName);
+	} else if (suffix == "txt") {
+		// Song file or plain lyrics?
+		QFile file(fileName);
+		if (!file.open(QIODevice::ReadOnly)) return;
+		const QString text = TextCodecSelector::readAllAndHandleEncoding(file, this);
+		if (SongParser::looksLikeSongFile(text)) openFile(fileName);
+		else if (noteGraph && (noteGraph->noteLabels().empty()
+		  || QMessageBox::question(this, tr("Replace lyrics"), tr("Do you wish to replace the existing lyrics?"),
+		    QMessageBox::Ok | QMessageBox::Cancel) == QMessageBox::Ok))
+			noteGraph->setLyrics(text);
+	} else if (songSuffixes.contains(suffix)) {
+		openFile(fileName);
+	}
+}
 
 AboutDialog::AboutDialog(QWidget* parent)
 	: QDialog(parent)
