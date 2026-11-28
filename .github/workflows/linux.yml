@@ -61,20 +61,24 @@ jobs:
             version: 22.04
           - os: ubuntu
             version: 24.04
+          - os: ubuntu
+            version: 26.04
           - os: debian
             version: 12
-          - os: fedora
-            version: 36
-          - os: fedora
-            version: 37
-          - os: fedora
-            version: 38
+          - os: debian
+            version: 13
           - os: fedora
             version: 39
           - os: fedora
             version: 40
           - os: fedora
             version: 41
+          - os: fedora
+            version: 42
+          - os: fedora
+            version: 43
+          - os: fedora
+            version: 44
     steps:
       - name: Container name
         run: |
