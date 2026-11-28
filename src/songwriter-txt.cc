@@ -1,4 +1,6 @@
 #include "songwriter.hh"
+#include <algorithm>
+#include <cmath>
 #include "config.hh"
 #include "util.hh"
 #include <QTextStream>
