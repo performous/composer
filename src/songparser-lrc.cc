@@ -1,6 +1,7 @@
 #include "songparser.hh"
 #include <stdexcept>
 #include <QRegularExpression>
+#include <QFileInfo>
 
 // LRC has many variations: http://en.wikipedia.org/wiki/LRC_(file_format)
 // We also support Soramimi format, which differs as follows:
@@ -36,6 +37,16 @@ void SongParser::lrcParse() {
 		}
 	}
 
+	// Soramimi files have no tags but are named "Artist - Title.txt"
+	if (m_song.artist.isEmpty() && m_song.title.isEmpty()) {
+		const QString base = QFileInfo(m_song.filename).completeBaseName();
+		const int sep = base.indexOf(" - ");
+		if (sep > 0) {
+			m_song.artist = base.left(sep).trimmed();
+			m_song.title = base.mid(sep + 3).trimmed();
+		}
+	}
+
 	if (!notes.empty()) {
 		vocal.beginTime = notes.front().begin;
 		vocal.endTime = notes.back().end;
@@ -63,9 +74,13 @@ bool SongParser::lrcNoteParse(QString line, VocalTrack& vocal) {
 				timeStr.clear();
 				if (!lyric.isEmpty()) {
 					createNote = true;
-				} else if (!notes.empty()) {
-					// Adjust last sentence's end to fix possible overlaps if there is no line end timestamp
-					notes.back().end = std::min(notes.back().end, time);
+				} else {
+					// Clip the previous notes (and line end SLEEP) that run past this timestamp,
+					// e.g. a plain LRC line whose end is only known from the next line
+					for (auto it = notes.rbegin(); it != notes.rend() && it->end > time; ++it) {
+						it->end = time;
+						if (it->begin > time) it->begin = time;
+					}
 				}
 			} else { // Accumulate timestamp string
 				timeStr += line[i];
@@ -75,8 +90,8 @@ bool SongParser::lrcNoteParse(QString line, VocalTrack& vocal) {
 			else lyric += line[i]; // Accumulate lyric string
 		}
 
-		// Create the note
-		if ((createNote || i == line.length() - 1) && !lyric.isEmpty()) {
+		// Create the note: a lyric closed by a timestamp spans [prevTime, time]
+		if (createNote && !lyric.isEmpty()) {
 			Note n(lyric);
 			n.begin = prevTime;
 			n.end = time;
@@ -85,6 +100,16 @@ bool SongParser::lrcNoteParse(QString line, VocalTrack& vocal) {
 			lyric.clear();
 			createNote = false;
 		}
+	}
+	// A trailing lyric without closing timestamp (plain LRC) starts at the last
+	// timestamp; its end is unknown, it gets clipped by the next line's start.
+	if (!lyric.isEmpty() && !lyric.trimmed().isEmpty()) {
+		Note n(lyric);
+		n.begin = time;
+		n.end = time + 5.0;
+		n.note = 33;
+		notes.push_back(n);
+		time = n.end;
 	}
 
 	// Add SLEEP to line end

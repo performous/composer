@@ -25,11 +25,12 @@ private:
 struct UltraStarTXTWriter: public SongWriter
 {
 	UltraStarTXTWriter(const Song& s_, const QString& path_)
-		: SongWriter(s_, path_), tempo(s_.bpm > 0 ? s_.bpm : 180) { writeTXT(); }
+		: SongWriter(s_, path_), tempo(s_.bpm > 0 ? s_.bpm : 180), gap() { writeTXT(); }
 private:
-	void writeTXT() const;
+	void writeTXT();
 	int sec2dur(double sec) const;
-	int tempo;
+	double tempo;
+	double gap; ///< Time of the first note in seconds (#GAP)
 };
 
 struct FoFMIDIWriter: public SongWriter

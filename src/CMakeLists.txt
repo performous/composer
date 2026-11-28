@@ -43,6 +43,12 @@ add_executable(${EXENAME} WIN32 main.cc)
 target_link_libraries(${EXENAME} PRIVATE composer_core)
 
 
+if(BUILD_TESTING)
+	add_executable(test_songformats "${CMAKE_SOURCE_DIR}/tests/test_songformats.cc")
+	target_link_libraries(test_songformats PRIVATE composer_core)
+	add_test(NAME songformats COMMAND test_songformats "${CMAKE_SOURCE_DIR}/tests/data")
+endif()
+
 if(UNIX)
 	install(TARGETS ${EXENAME} DESTINATION bin)
 	install(FILES "../platform/composer.desktop" DESTINATION "share/applications/")

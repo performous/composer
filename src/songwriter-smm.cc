@@ -3,35 +3,35 @@
 #include "util.hh"
 #include <cmath>
 #include <QTextStream>
+#include <QRegularExpression>
 
 void SMMWriter::writeSMM() const {
-	QFile f(path + "/" + s.artist + " - " + s.title + ".txt");
+	// Soramimi: per syllable timing with [] and ':' as the centisecond separator.
+	// Each syllable is followed by its end time; the start time is written only
+	// at phrase starts and when there is a gap: [t0]A[t1]B[t2][t3]C[t4]
+	QString name = (s.artist.isEmpty() && s.title.isEmpty()) ? QString("song") : s.artist + " - " + s.title;
+	name.replace(QRegularExpression("[\\\\/:*?\"<>|]"), "_"); // Not allowed in file names on all platforms
+	QFile f(path + "/" + name + ".txt");
 	if (!f.open(QFile::WriteOnly | QFile::Truncate))
 		throw std::runtime_error("Couldn't open target file");
 
 	QTextStream out(&f);
 	out.setEncoding(QStringConverter::Utf8);
 
-	// Loop through the notes
 	const Notes& notes = s.getVocalTrack().notes;
-	for (int i = 0; i < notes.size(); ++i) {
-		const Note& n = notes[i];
-		if (i == 0 || n.lineBreak)
-			out << '\n' << sec2timestamp(n.begin);
-		// Put timestamp between notes
-			out << n.syllable << sec2timestamp(n.begin);
-		if (n.type == Note::SLEEP)
-			out << '\n';
+	double lastTime = -1.0;
+	bool first = true;
+	for (const Note& n: notes) {
+		if (n.type == Note::SLEEP) continue;
+		if (first || n.lineBreak) {
+			if (!first) out << '\n';
+			out << sec2timestamp(n.begin);
+			first = false;
+		} else if (std::abs(n.begin - lastTime) >= 0.005) {
+			out << sec2timestamp(n.begin);
+		}
+		out << n.syllable << sec2timestamp(n.end);
+		lastTime = n.end;
 	}
 	out << '\n';
-}
-
-
-
-QString SMMWriter::sec2timestamp(double sec) const {
-	double modsec = std::fmod(sec, 60.0);
-	return QString("[%1:%2:%3]")
-			.arg(int(sec/60), 2, 10, QChar('0'))
-			.arg(int(modsec), 2, 10, QChar('0'))
-			.arg(int(100 * (modsec - int(modsec))), 2, 10, QChar('0'));
 }

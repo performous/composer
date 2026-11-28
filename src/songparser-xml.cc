@@ -6,10 +6,6 @@
 
 
 
-int ts = 0;
-int sleepts = -1;
-
-
 /// 'Magick' to check if this file looks like correct format
 bool SongParser::xmlCheck(QString const& data)
 {
@@ -38,6 +34,15 @@ void SongParser::xmlParse()
 	m_song.genre = root.attribute("Genre");
 	m_song.year = root.attribute("Year");
 
+	// SingStar XML has no title attribute; Composer (and other tools) write
+	// "Artist: ..." and "Title: ..." comments at the top of MELODY
+	for (QDomNode child = root.firstChild(); !child.isNull(); child = child.nextSibling()) {
+		if (!child.isComment()) continue;
+		const QString c = child.toComment().data().trimmed();
+		if (c.startsWith("Title:")) m_song.title = c.mid(6).trimmed();
+		else if (c.startsWith("Artist:") && m_song.artist.isEmpty()) m_song.artist = c.mid(7).trimmed();
+	}
+
 	bool track_found = false; // FIXME: HACK: We only parse the first track
 
 	// Loop through the child elements
@@ -48,7 +53,7 @@ void SongParser::xmlParse()
 			// Track found
 			if (track_found) break; // FIXME: HACK: We only parse the first track
 			track_found = true;
-			m_song.artist = elem.attribute("Artist");
+			if (!elem.attribute("Artist").isEmpty()) m_song.artist = elem.attribute("Artist");
 
 		} else if (elem.tagName() == "SENTENCE") {
 			// Sentence found

@@ -450,9 +450,17 @@ void EditorApp::openFile(QString fileName)
 				// Song import
 				QString musicfile = song->music["EDITOR"]; // Preserve the music file
 				song.reset(new Song(QString(finfo.path()+"/"), finfo.fileName()));
+				const QString songMusic = song->music.value("background");
+				const QString songVideo = song->video.isEmpty() ? QString() : song->path + song->video;
 				song->music["EDITOR"] = musicfile;
 				noteGraph->setLyrics(song->getVocalTrack());
 				updateSongMeta(true);
+				// Load the audio/video referenced by the song when nothing is loaded yet
+				if (musicfile.isEmpty() && !songMusic.isEmpty() && QFileInfo::exists(songMusic)) {
+					setMusic(songMusic);
+					statusBarMessage(tr("Loaded %1 with its music %2").arg(finfo.fileName(), QFileInfo(songMusic).fileName()));
+				}
+				if (!songVideo.isEmpty() && QFileInfo::exists(songVideo)) setVideo(songVideo);
 			}
 		} catch (const std::exception& e) {
 			QMessageBox::critical(this, tr("Error loading file!"), e.what());

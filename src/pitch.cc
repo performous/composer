@@ -41,7 +41,6 @@ void Analyzer::calcFFT(float* pcm) {
 }
 
 namespace {
-	bool sqrLT(float a, float b) { return a * a < b * b; }
 	bool matchFreq(double f1, double f2) {
 		return std::abs(f1 / f2 - 1.0) < 0.06;
 	}
@@ -155,7 +154,9 @@ void Analyzer::temporalMerge(Tones& tones) {
 			}
 		}
 	}
-	m_moments.push_back(Moment(m_moments.size() * processStep() / m_rate));
+	// Timestamp the moment at the center of its analysis window (the window start
+	// would show every detected pitch FFT_N / 2 samples, ~43 ms, too early)
+	m_moments.push_back(Moment((double(m_moments.size()) * processStep() + 0.5 * FFT_N) / m_rate));
 	m_moments.back().stealTones(tones);  // No pointers are invalidated
 }
 

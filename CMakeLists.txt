@@ -28,5 +28,10 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # Find includes in corresponding build directories
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 
+option(BUILD_TESTING "Build the song format round-trip tests" ON)
+if(BUILD_TESTING)
+	enable_testing()
+endif()
+
 # Sources
 add_subdirectory(src)

@@ -138,6 +138,14 @@ void PitchVis::renderer() {
 			x1 = m_x1, x2 = m_x2, y1 = m_y1, y2 = m_y2;
 		}
 
+		if (x2 <= x1 || y2 <= y1) {
+			// Nothing visible yet (widget not laid out): wait for the next paint request
+			QMutexLocker locker(&mutex);
+			if (!restart && !quit) condition.wait(&mutex);
+			restart = false;
+			continue;
+		}
+
 		// Rendering
 		// QImage allows drawing in non-main/non-GUI thread
 		QImage image(x2-x1, y2-y1, QImage::Format_ARGB32_Premultiplied);
