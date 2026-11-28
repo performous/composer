@@ -13,6 +13,8 @@
 #include <QSettings>
 #include <QTimer>
 #include <QMediaPlayer>
+#include <QAudioOutput>
+#include <QMediaMetaData>
 #include <iostream>
 #include "config.hh"
 #include "editorapp.hh"
@@ -134,39 +136,17 @@ EditorApp::EditorApp(QWidget *parent)
 
 	// Audio stuff
 	player = new QMediaPlayer(this);
-	player->setNotifyInterval(100);
+	audioOutput = new QAudioOutput(this);
+	player->setAudioOutput(audioOutput);
 	bufferPlayers[0] = new BufferPlayer(this);
 	bufferPlayers[1] = new BufferPlayer(this);
 
-	// Audio info
-	QAudioDeviceInfo info(QAudioDeviceInfo::defaultOutputDevice());
-	qDebug() << "QAudioDevice info";
-	qDebug() << "Supported codecs:";
-	foreach (const QString& codec, info.supportedCodecs())
-		qDebug() << codec;
-	qDebug() << "Supported sample rates:";
-	foreach (const int& num, info.supportedSampleRates())
-		qDebug() << num;
-	qDebug() << "Supported sample sizes:";
-	foreach (const int& num, info.supportedSampleSizes())
-		qDebug() << num;
-	qDebug() << "Supported sample types:";
-	foreach (const int& num, info.supportedSampleTypes())
-		qDebug() << num;
-	qDebug() << "Supported byte orders:";
-	foreach (const int& num, info.supportedByteOrders())
-		qDebug() << num;
-	qDebug() << "Supported channel counts:";
-	foreach (const int& num, info.supportedChannelCounts())
-		qDebug() << num;
-
-
 	// Audio signals
-	connect(player, SIGNAL(positionChanged(qint64)), this, SLOT(audioTick(qint64)));
-	connect(player, SIGNAL(stateChanged(QMediaPlayer::State)), this, SLOT(playerStateChanged(QMediaPlayer::State)));
-	connect(player, SIGNAL(error(QMediaPlayer::Error)), this, SLOT(playerError(QMediaPlayer::Error)));
-	connect(player, SIGNAL(metaDataChanged()), this, SLOT(metaDataChanged()));
-	connect(player, SIGNAL(playbackRateChanged(qreal)), this, SLOT(playbackRateChanged(qreal)));
+	connect(player, &QMediaPlayer::positionChanged, this, &EditorApp::audioTick);
+	connect(player, &QMediaPlayer::playbackStateChanged, this, &EditorApp::playerStateChanged);
+	connect(player, &QMediaPlayer::errorOccurred, this, &EditorApp::playerError);
+	connect(player, &QMediaPlayer::metaDataChanged, this, &EditorApp::metaDataChanged);
+	connect(player, &QMediaPlayer::playbackRateChanged, this, &EditorApp::playbackRateChanged);
 
 	// The piano keys
 	piano = new Piano(ui.topFrame);
@@ -403,7 +383,7 @@ void EditorApp::analyzeProgress(int value, int maximum)
 void EditorApp::on_actionNew_triggered()
 {
 	if (promptSaving()) {
-		player->setMedia(NULL);
+		player->setSource(QUrl());
 		song.reset(new Song);
 		setupNoteGraph();
 		projectFileName = "";
@@ -713,7 +693,7 @@ void EditorApp::setMusic(QString filepath, bool primary)
 	updateMenuStates();
 	if (primary) {
 		// Metadata is updated when it becomes available (signal)
-		player->setMedia(QMediaContent(QUrl::fromLocalFile(filepath)));
+		player->setSource(QUrl::fromLocalFile(filepath));
 		noteGraph->updateMusicPos(0, false);
 		// Fire up analyzer
 		noteGraph->analyzeMusic(filepath);
@@ -919,25 +899,23 @@ void EditorApp::updateSongMeta(bool readFromSongToUI)
 void EditorApp::metaDataChanged()
 {
 	if (player) {
-		//foreach (const QString& str, player->availableMetaData())
-		//	qDebug() << str;
-		if (!player->metaData("Title").toString().isEmpty())
-			song->title = player->metaData("Title").toString();
-		if (!player->metaData("AlbumArtist").toString().isEmpty())
-			song->artist = player->metaData("AlbumArtist").toString();
-		if (!player->metaData("Genre").toString().isEmpty())
-			song->genre = player->metaData("Genre").toString();
-		if (!player->metaData("Year").toString().isEmpty())
-			song->year = player->metaData("Year").toString();
-		if (!player->metaData("BPM").toString().isEmpty())
-			song->bpm = player->metaData("BPM").toDouble();
+		const QMediaMetaData md = player->metaData();
+		const QString title = md.stringValue(QMediaMetaData::Title);
+		QString artist = md.stringValue(QMediaMetaData::AlbumArtist);
+		if (artist.isEmpty()) artist = md.stringValue(QMediaMetaData::ContributingArtist);
+		const QString genre = md.stringValue(QMediaMetaData::Genre);
+		const QDateTime date = md.value(QMediaMetaData::Date).toDateTime();
+		if (!title.isEmpty()) song->title = title;
+		if (!artist.isEmpty()) song->artist = artist;
+		if (!genre.isEmpty()) song->genre = genre;
+		if (date.isValid()) song->year = QString::number(date.date().year());
 		updateSongMeta(true);
 	}
 }
 
 void EditorApp::playButton()
 {
-	if (player && player->state() == QMediaPlayer::PlayingState) {
+	if (player && player->playbackState() == QMediaPlayer::PlayingState) {
 		ui.cmdPlay->setText(tr("Pause (P)"));
 		ui.cmdPlay->setIcon(QIcon::fromTheme("media-playback-pause", QIcon(":/icons/media-playback-pause.png")));
 		ui.cmdPlay->setShortcut(QKeySequence("P"));
@@ -952,24 +930,23 @@ void EditorApp::playButton()
 
 void EditorApp::on_chkSynth_clicked(bool checked)
 {
-	if (checked && player && player->state() == QMediaPlayer::PlayingState) {
+	if (checked && player && player->playbackState() == QMediaPlayer::PlayingState) {
 		synth.reset(new Synth);
 		connect(synth.data(), SIGNAL(playBuffer(QByteArray)), this, SLOT(playBuffer(QByteArray)));
-		if (player) player->setVolume(66);
+		if (audioOutput) audioOutput->setVolume(0.66f);
 	} else if (!checked) {
 		synth.reset();
-		if (player) player->setVolume(100);
+		if (audioOutput) audioOutput->setVolume(1.0f);
 	}
 }
 
 void EditorApp::on_cmdPlay_clicked()
 {
 	if (player) {
-		// Can't use currentMedia().isNull() because it will always return false after first set
-		if (player->currentMedia().canonicalUrl().isEmpty()) {
+		if (player->source().isEmpty()) {
 			on_actionMusicFile_triggered();
 		} else {
-			if (player->state() == QMediaPlayer::PlayingState) player->pause();
+			if (player->playbackState() == QMediaPlayer::PlayingState) player->pause();
 			else player->play();
 		}
 	}
@@ -978,7 +955,7 @@ void EditorApp::on_cmdPlay_clicked()
 void EditorApp::audioTick(qint64 time)
 {
 	if (noteGraph && player)
-		noteGraph->updateMusicPos(time, (player->state() == QMediaPlayer::PlayingState ? true : false));
+		noteGraph->updateMusicPos(time, (player->playbackState() == QMediaPlayer::PlayingState ? true : false));
 
 	if (noteGraph && synth) {
 		// Here we create some notes for the synthesizer to use.
@@ -997,7 +974,7 @@ void EditorApp::audioTick(qint64 time)
 	}
 }
 
-void EditorApp::playerStateChanged(QMediaPlayer::State state)
+void EditorApp::playerStateChanged(QMediaPlayer::PlaybackState state)
 {
 	playButton();
 	if (state != QMediaPlayer::PlayingState) {
@@ -1007,10 +984,10 @@ void EditorApp::playerStateChanged(QMediaPlayer::State state)
 	}
 }
 
-void EditorApp::playerError(QMediaPlayer::Error)
+void EditorApp::playerError(QMediaPlayer::Error, const QString& errorString)
 {
 	QString errst(tr("Error playing audio!"));
-	if (player) errst += " " + player->errorString();
+	errst += " " + errorString;
 	QMessageBox::critical(this, tr("Playback error"), errst);
 }
 
@@ -1136,7 +1113,7 @@ AboutDialog::AboutDialog(QWidget* parent)
 		QFile f(":/docs/Authors.txt");
 		f.open(QIODevice::ReadOnly);
 		QTextStream in(&f);
-		in.setCodec("UTF-8");
+		in.setEncoding(QStringConverter::Utf8);
 		txtAuthors->setPlainText(in.readAll());
 	}
 	// Populate License text
@@ -1144,7 +1121,7 @@ AboutDialog::AboutDialog(QWidget* parent)
 		QFile f(":/docs/License.txt");
 		f.open(QIODevice::ReadOnly);
 		QTextStream in(&f);
-		in.setCodec("UTF-8");
+		in.setEncoding(QStringConverter::Utf8);
 		txtLicense->setPlainText(in.readAll());
 	}
 
@@ -1231,7 +1208,7 @@ void Piano::mousePressEvent(QMouseEvent *event)
 {
 	if (!m_player) return;
 	QByteArray ba;
-	int n = round((NoteGraphWidget::Height - event->pos().y()) / 16.0);
+	int n = round((NoteGraphWidget::Height - event->position().toPoint().y()) / 16.0);
 	Synth::createBuffer(ba, n % 12, 0.4);
 	m_player->play(ba);
 }

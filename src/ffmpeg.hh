@@ -83,7 +83,6 @@ extern "C" {
   struct AVFormatContext;
   struct AVFrame;
   struct SwrContext;
-  struct SwsContext;
 }
 
 struct AVFormatContextDeleter

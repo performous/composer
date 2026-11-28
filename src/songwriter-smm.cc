@@ -10,7 +10,7 @@ void SMMWriter::writeSMM() const {
 		throw std::runtime_error("Couldn't open target file");
 
 	QTextStream out(&f);
-	out.setCodec("UTF-8");
+	out.setEncoding(QStringConverter::Utf8);
 
 	// Loop through the notes
 	const Notes& notes = s.getVocalTrack().notes;

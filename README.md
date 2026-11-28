@@ -19,7 +19,6 @@ Features
 
 Latest builds
 ==========
-- [Linux - Ubuntu 20.04](https://nightly.link/performous/composer/workflows/build_and_release/master/Composer-latest-ubuntu_20.04.deb.zip)
 - [Linux - Ubuntu 22.04](https://nightly.link/performous/composer/workflows/build_and_release/master/Composer-latest-ubuntu_22.04.deb.zip)
 - [Linux - Ubuntu 24.04](https://nightly.link/performous/composer/workflows/build_and_release/master/Composer-latest-ubuntu_24.04.deb.zip)
 - [Linux - Debian 12](https://nightly.link/performous/composer/workflows/build_and_release/master/Composer-latest-debian_12.deb.zip)
@@ -35,8 +34,9 @@ Build & Install
 --------
 
 For building the master branch you will need:
-Qt5:
-Core, Gui, Widgets, Network, XML, Multimedia, Multimedia-widgets, Multimedia-plugins and Platform files
+
+* CMake 3.16 or newer and a C++17 compiler
+* Qt 6.2 or newer: Core, Gui, Widgets, Xml and Multimedia (plus the platform and multimedia plugins at runtime)
 
 FFmpeg/Libav:
 LibAVCodec, LibAVUtil, LibAVFormat, LibSWResample

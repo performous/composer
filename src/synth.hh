@@ -5,7 +5,7 @@
 #include <QWaitCondition>
 #include <QBuffer>
 #include <QFile>
-#include <QAudioOutput>
+#include <QAudioSink>
 #include <QAudioFormat>
 #include "notes.hh"
 
@@ -87,9 +87,8 @@ public:
 
 public slots:
 	void handleStateChanged(QAudio::State newState);
-	void debugDumpStats();
 
 private:
 	QBuffer *m_buffer;
-	QAudioOutput *m_player;
+	QAudioSink *m_player;
 };

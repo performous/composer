@@ -108,7 +108,7 @@ void FoFMIDIWriter::writeINI() const {
 		throw std::runtime_error("Couldn't open target file");
 
 	QTextStream out(&f);
-	out.setCodec("UTF-8");
+	out.setEncoding(QStringConverter::Utf8);
 
 	out << "[song]\n";
 	out << "name = " << (s.title.isEmpty() ? "Unknown" : s.title) << '\n';

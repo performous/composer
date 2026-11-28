@@ -394,18 +394,18 @@ void NoteGraphWidget::timeSentence()
 
 void NoteGraphWidget::mousePressEvent(QMouseEvent *event)
 {
-	NoteLabel *child = qobject_cast<NoteLabel*>(childAt(event->pos()));
+	NoteLabel *child = qobject_cast<NoteLabel*>(childAt(event->position().toPoint()));
 	if (!child) {
-		SeekHandle *seekh = qobject_cast<SeekHandle*>(childAt(event->pos()));
+		SeekHandle *seekh = qobject_cast<SeekHandle*>(childAt(event->position().toPoint()));
 		if (!seekh) {
 
 			// Middle click or Alt + Left Click empty area = pan
 			if (event->button() == Qt::MiddleButton || (event->button() == Qt::LeftButton && event->modifiers() & Qt::AltModifier)) {
-				m_mouseHotSpot = event->pos();
+				m_mouseHotSpot = event->position().toPoint();
 
 			// Left click empty area = dragbox selection
 			} else if (event->button() == Qt::LeftButton) {
-				m_mouseHotSpot = event->pos();
+				m_mouseHotSpot = event->position().toPoint();
 			}
 
 		} else {
@@ -417,7 +417,7 @@ void NoteGraphWidget::mousePressEvent(QMouseEvent *event)
 	}
 	if (child->isHidden()) return;
 
-	QPoint hotSpot = event->pos() - child->pos();
+	QPoint hotSpot = event->position().toPoint() - child->pos();
 
 	// Left Click
 	if (event->button() == Qt::LeftButton) {
@@ -473,7 +473,7 @@ void NoteGraphWidget::mouseReleaseEvent(QMouseEvent *event)
 			}
 
 			// If we didn't move, select the note under cursor
-			NoteLabel *child = qobject_cast<NoteLabel*>(childAt(event->pos()));
+			NoteLabel *child = qobject_cast<NoteLabel*>(childAt(event->position().toPoint()));
 			if (child && !m_actionHappened && !event->modifiers() && event->button() == Qt::LeftButton)
 				selectNote(child);
 		}
@@ -490,11 +490,12 @@ void NoteGraphWidget::mouseReleaseEvent(QMouseEvent *event)
 void NoteGraphWidget::wheelEvent(QWheelEvent *event)
 {
 	// Wheel = Zoom
-	if (event->orientation() == Qt::Vertical) {
-		float numDegrees = event->delta() / 8; // Qt resolution is 8th of a degree
+	const QPoint delta = event->angleDelta();
+	if (delta.y() != 0 && std::abs(delta.y()) >= std::abs(delta.x())) {
+		float numDegrees = delta.y() / 8.0f; // Qt resolution is 8th of a degree
 		float numSteps = numDegrees / 15; // Usually mice have 15 degree steps
-		zoom(numSteps, px2s(event->pos().x()));
-		QToolTip::showText(event->globalPos(), "Zoom: " + QString::number(getZoomLevel()) + " %", this);
+		zoom(numSteps, px2s(int(event->position().x())));
+		QToolTip::showText(event->globalPosition().toPoint(), tr("Zoom: %1 %").arg(getZoomLevel()), this);
 		event->accept();
 		return;
 	}
@@ -503,10 +504,10 @@ void NoteGraphWidget::wheelEvent(QWheelEvent *event)
 
 void NoteGraphWidget::mouseDoubleClickEvent(QMouseEvent *event)
 {
-	NoteLabel *child = qobject_cast<NoteLabel*>(childAt(event->pos()));
+	NoteLabel *child = qobject_cast<NoteLabel*>(childAt(event->position().toPoint()));
 	if (!child) {
 		// Double click empty space = seek there
-		seek(event->x());
+		seek(int(event->position().x()));
 		selectNextSyllable();
 		return;
 	}
@@ -528,30 +529,30 @@ void NoteGraphWidget::mouseMoveEvent(QMouseEvent *event)
 
 	// Seeking
 	if (m_seeking) {
-		seek(event->x());
+		seek(int(event->position().x()));
 
 	// Box selection
 	} else if (!m_mouseHotSpot.isNull() && (event->buttons() & Qt::LeftButton) && !(event->modifiers() & Qt::AltModifier)) {
-		boxSelect(m_mouseHotSpot, event->pos());
+		boxSelect(m_mouseHotSpot, event->position().toPoint());
 		update(); // Paint selection box
 
 	// Pan
 	} else if (!m_mouseHotSpot.isNull()) {
 		setCursor(QCursor(Qt::ClosedHandCursor));
 		if (QScrollArea *scrollArea = getScrollArea()) {
-			QPoint diff = event->pos() - m_mouseHotSpot;
+			QPoint diff = event->position().toPoint() - m_mouseHotSpot;
 			QScrollBar *scrollHor = scrollArea->horizontalScrollBar();
 			scrollHor->setValue(scrollHor->value() - diff.x());
 			QScrollBar *scrollVer = scrollArea->verticalScrollBar();
 			scrollVer->setValue(scrollVer->value() - diff.y());
-			m_mouseHotSpot = event->pos() - diff;
+			m_mouseHotSpot = event->position().toPoint() - diff;
 		}
 	}
 
 	MusicalScale ms;
-	int note = round(px2n(event->y()));
+	int note = round(px2n(int(event->position().y())));
 	emit statusBarMessage(QString("Time: %1 s, note: %2 (%3)")
-		.arg(px2s(event->x()))
+		.arg(px2s(int(event->position().x())))
 		.arg(ms.getNoteStr(ms.getNoteFreq(note)))
 		.arg(note));
 	emit updateNoteInfo(selectedNote());

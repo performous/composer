@@ -4,6 +4,8 @@
 #include <cmath>
 #include <QDebug>
 #include <QElapsedTimer>
+#include <QMediaDevices>
+#include <QAudioDevice>
 #include "synth.hh"
 
 #ifndef M_PI
@@ -141,21 +143,14 @@ BufferPlayer::BufferPlayer(QObject *parent)
 	QAudioFormat format;
 	format.setChannelCount(1);
 	format.setSampleRate(Synth::SampleRate);
-	format.setSampleSize(16);
-	format.setSampleType(QAudioFormat::SignedInt);
-	format.setByteOrder(QAudioFormat::LittleEndian);
-	format.setCodec("audio/pcm");
+	format.setSampleFormat(QAudioFormat::Int16);
 
-	QAudioDeviceInfo info(QAudioDeviceInfo::defaultOutputDevice());
-	if (!info.isFormatSupported(format)) {
-		qWarning() << "Synth output format not supported, trying nearest";
-		format = info.nearestFormat(format);
-	}
-	m_player = new QAudioOutput(format, this);
-	m_player->setVolume(1.0f);
-	//m_player->setNotifyInterval(100);
-	//connect(m_player, SIGNAL(notify()), this, SLOT(debugDumpStats()));
-	connect(m_player, SIGNAL(stateChanged(QAudio::State)), this, SLOT(handleStateChanged(QAudio::State)));
+	const QAudioDevice device = QMediaDevices::defaultAudioOutput();
+	if (!device.isNull() && !device.isFormatSupported(format))
+		qWarning() << "Synth output format not supported by" << device.description();
+	m_player = new QAudioSink(device, format, this);
+	m_player->setVolume(1.0);
+	connect(m_player, &QAudioSink::stateChanged, this, &BufferPlayer::handleStateChanged);
 }
 
 bool BufferPlayer::play(const QByteArray& ba)
@@ -174,24 +169,15 @@ bool BufferPlayer::play(const QByteArray& ba)
 
 void BufferPlayer::handleStateChanged(QAudio::State newState)
 {
-	//qDebug() << "Synth" << newState;
 	switch (newState) {
 	case QAudio::IdleState: // Finished playing (no more data)
 		m_player->stop();
 		break;
 	case QAudio::StoppedState: // Stopped for other reasons
-		if (m_player->error() != QAudio::NoError) {
-			qWarning() << "Synth audio error code " << m_player->error();
-		}
+		if (m_player->error() != QAudio::NoError)
+			qWarning() << "Synth audio error code" << m_player->error();
 		break;
 	default:
 		break;
 	}
-}
-
-void BufferPlayer::debugDumpStats()
-{
-	qWarning() << "bytesFree =" << m_player->bytesFree()
-		<< "- elapsedUSecs =" << m_player->elapsedUSecs()
-		<< "- processedUSecs =" << m_player->processedUSecs();
 }
