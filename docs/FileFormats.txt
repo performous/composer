@@ -16,17 +16,24 @@ Import and export. Round-trip is not perfect: All XML elements except MELODY, TR
 
 UltraStar TXT
 -------------
-Import and export. All tags are not preserved.
+Import and export. All tags are not preserved. Exported timing is exact: #GAP is
+the first note and #BPM keeps two decimals. The #MP3 and #VIDEO files are loaded
+when the song is opened.
 
 
 Frets on Fire MIDI/INI
 ----------------------
-Vocal track import and export.
+Vocal track import and export (PART VOCALS, MIDI pitch, note 105 for phrases).
+song.ogg next to song.ini is loaded as the music.
 
 
 Timecoded LRC / Soramimi lyrics
 -------------------------------
-LRC is a popular karaoke format, which has many variations. Soramimi is an old karaoke software, which uses a similar format. Composer can import the timing data but the format has no way of expressing pitch. We attempt to support reading the timecodes in many different syntaxes, including per-word timing. For maximum compatibility, exporting LRC will use the simple format, which has one time per sentence - thus import-export is a lossy operation. Some "ID Tags" are supported.
+LRC is a popular karaoke format, which has many variations. Soramimi is an old karaoke software, which uses a similar format. Composer can import the timing data but the format has no way of expressing pitch. We attempt to support reading the timecodes in many different syntaxes, including per-word timing. Plain LRC uses one time per sentence (lossy); Enhanced LRC (<mm:ss.xx>) and Soramimi ([mm:ss:xx], file named "Artist - Title.txt") keep the timing of every syllable:
+
+    [00:02.00]Frè<00:02.54>re <00:03.14>Jac<00:03.74>ques,<00:04.34>
+
+each syllable is followed by its end time, and its start time is written too only when there is a gap before it. Some "ID Tags" ([ti:], [ar:], [by:]) are supported.
 
 
 Plain text lyrics
@@ -36,5 +43,11 @@ Raw lyrics without any timing data can be read from a file or copied from clipbo
 
 Music files
 -----------
-The pitch analysis can be performed to any file that FFmpeg can decode. Playback and metadata reading support depends on Phonon media library back-end.
+The pitch analysis can be performed to any file that FFmpeg can decode. Playback and metadata reading use Qt Multimedia (FFmpeg or GStreamer back-end depending on the platform).
+
+
+Tests
+-----
+tests/test_songformats.cc exports a reference song to every format, imports it
+again and compares the notes (run "ctest" in the build directory).
 
