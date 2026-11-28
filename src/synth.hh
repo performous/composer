@@ -89,6 +89,6 @@ public slots:
 	void handleStateChanged(QAudio::State newState);
 
 private:
-	QBuffer *m_buffer;
-	QAudioSink *m_player;
+	QBuffer *m_buffer = nullptr;
+	QAudioSink *m_player = nullptr;
 };

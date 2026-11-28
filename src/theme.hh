@@ -4,6 +4,7 @@
 #include "notes.hh"
 
 class QApplication;
+class QWidget;
 
 /// Colors and application wide look. The note graph is always dark; the rest of
 /// the UI follows either the built-in dark palette or the system palette.
@@ -38,4 +39,8 @@ namespace Theme {
 
 	/// Apply the dark palette (true) or restore the platform palette (false)
 	void apply(QApplication& app, bool dark);
+
+	/// Flash a widget (e.g. a help label) through the application style sheet,
+	/// instead of a per-widget style sheet that would override the theme
+	void setHighlighted(QWidget* widget, bool state);
 }

@@ -29,7 +29,7 @@ namespace {
 	static const double endMarginSeconds = 5.0;
 }
 
-/*static*/ const int NoteGraphWidget::Height = 768;
+/*static*/ const int NoteGraphWidget::Height = NoteGraphWidget::NoteCount * 16;
 
 /// Transparent child above the note labels that paints the pitch curves
 class PitchOverlay: public QWidget
@@ -46,7 +46,7 @@ protected:
 			if (!m_graph->m_pixmap[i].isNull()) painter.drawPixmap(m_graph->m_pixmapPos[i], m_graph->m_pixmap[i]);
 	}
 private:
-	NoteGraphWidget* m_graph;
+	NoteGraphWidget* m_graph = nullptr;
 };
 
 NoteGraphWidget::NoteGraphWidget(QWidget *parent)
@@ -269,14 +269,14 @@ void NoteGraphWidget::paintEvent(QPaintEvent* event)
 
 	// Semitone rows: sharps are darker, like the black keys of the piano
 	MusicalScale scale;
-	for (int n = 0; n < 48; ++n) {
+	for (int n = 0; n < NoteCount; ++n) {
 		const int top = n2px(n + 0.5), bottom = n2px(n - 0.5);
 		if (bottom < dirty.top() || top > dirty.bottom()) continue;
 		painter.fillRect(QRect(dirty.left(), top, dirty.width(), bottom - top), scale.isSharp(n) ? Theme::rowSharp() : Theme::rowNatural());
 	}
 	// Octave boundaries (below each C) and the C row labels
 	painter.setPen(QPen(Theme::octaveLine(), 1));
-	for (int n = 0; n < 48; n += 12) {
+	for (int n = 0; n < NoteCount; n += 12) {
 		const int y = n2px(n - 0.5);
 		painter.drawLine(dirty.left(), y, dirty.right(), y);
 	}

@@ -53,6 +53,8 @@ namespace da {
 		ValueType* m_pos;
 		std::ptrdiff_t m_step;
 	  public:
+		// Standard iterator traits, looked up by name by std::iterator_traits and the
+		// algorithms (they used to come from std::iterator, deprecated in C++17)
 		using iterator_category = std::random_access_iterator_tag;
 		using value_type = ValueType;
 		using difference_type = std::ptrdiff_t;
