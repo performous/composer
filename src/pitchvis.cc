@@ -12,8 +12,8 @@
 #include <QSettings>
 
 PitchVis::PitchVis(QString const& filename, QWidget *parent, int visId)
-	: QThread(parent), mutex(), fileName(filename), duration(), moreAvailable(), quit(),
-	  cancelled(), restart(), m_x1(), m_y1(), m_x2(), m_y2(), m_visId(visId), condition()
+	: QThread(parent), mutex(), fileName(filename), position(), duration(), moreAvailable(), done(), quit(),
+	  cancelled(), restart(), condition(), m_x1(), m_y1(), m_x2(), m_y2(), m_visId(visId)
 {
 	start(); // Launch the thread
 }
@@ -36,7 +36,7 @@ void PitchVis::run()
 	bool analyzingSuccess = false;
 	try {
 		// Initialize FFmpeg decoding
-		std::string file(fileName.toLocal8Bit().data(), fileName.toLocal8Bit().size());
+		const std::string file = fileName.toUtf8().toStdString(); // FFmpeg expects UTF-8 paths
 		FFmpeg mpeg(file);
 		{
 			QMutexLocker locker(&mutex);
@@ -111,6 +111,7 @@ void PitchVis::run()
 		QMutexLocker locker(&mutex);
 		moreAvailable = true;
 		position = duration;
+		done = true;
 	}
 
 	// Start the renderer loop
@@ -141,7 +142,7 @@ void PitchVis::renderer() {
 		// QImage allows drawing in non-main/non-GUI thread
 		QImage image(x2-x1, y2-y1, QImage::Format_ARGB32_Premultiplied);
 		NoteGraphWidget *widget = qobject_cast<NoteGraphWidget*>(parent());
-		if (!widget) continue;
+		if (!widget) return;
 		QSettings settings; // Default QSettings parameters given in main()
 		bool aa = settings.value("anti-aliasing", true).toBool();
 
@@ -159,7 +160,7 @@ void PitchVis::renderer() {
 			PitchVis::Paths const& paths = getPaths();
 			for (PitchVis::Paths::const_iterator it = paths.begin(), itend = paths.end(); it != itend; ++it) {
 				PitchPath::Fragments const& fragments = it->fragments;
-				int oldx, oldy;
+				int oldx = 0, oldy = 0;
 				// Only render paths in view
 				if (widget->s2px(fragments.back().time) < x1) continue;
 				else if (widget->s2px(fragments.front().time) > x2) break;
@@ -194,7 +195,8 @@ void PitchVis::renderer() {
 int PitchVis::guessNote(double begin, double end, int note) {
 	const unsigned scoreSz = 48;
 	double score[scoreSz] = {};
-	if (note >= 0 || note < 48) score[note] = 10.0;  // Slightly prefer the current note
+	if (note >= 0 && note < int(scoreSz)) score[note] = 10.0;  // Slightly prefer the current note
+	QMutexLocker locker(&mutex);  // The analyzer thread may still be appending paths
 	// Score against paths
 	for (PitchVis::Paths::const_iterator it = paths.begin(), itend = paths.end(); it != itend; ++it) {
 		PitchPath::Fragments const& fragments = it->fragments;
@@ -209,7 +211,9 @@ int PitchVis::guessNote(double begin, double end, int note) {
 			if (n < scoreSz) score[n] += 100 + it2->level;
 		}
 	}
-	// Return the idx with best score
-	return std::max_element(score + 1, score + scoreSz) - score;
+	// Return the idx with best score (keep the current note when there is no pitch data)
+	double* best = std::max_element(score + 1, score + scoreSz);
+	if (*best <= 0.0) return note;
+	return best - score;
 }
 

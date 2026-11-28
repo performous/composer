@@ -60,9 +60,14 @@ Duration::Duration(): begin(getNaN()), end(getNaN()) {}
 
 const Note::Type Note::types[] = { NORMAL, GOLDEN, FREESTYLE, SLIDE, SLEEP, TAP, HOLDBEGIN, HOLDEND, ROLL, MINE, LIFT };
 
-Note::Note(QString lyric): syllable(lyric), begin(), end(), phase(getNaN()), type(NORMAL), note(), notePrev(), lineBreak() {}
+Note::Note(QString lyric): type(NORMAL), begin(), end(), phase(getNaN()), note(), notePrev(), syllable(lyric), lineBreak() {}
 
 double Note::diff(double note, double n) { return remainder(n - note, 12.0); }
+
+Note::Type Note::typeFromInt(int i) {
+	const int count = sizeof(types) / sizeof(types[0]);
+	return (i >= 0 && i < count) ? types[i] : NORMAL;
+}
 
 int Note::getTypeInt() const {
 	switch (type) {

@@ -74,6 +74,7 @@ public:
 	double px2n(int px) const;
 
 	double getSongLengthInSeconds() const;
+	void updateWidth(); ///< Resize the widget to fit the whole song at the current zoom
 	
 signals:
 	void updateNoteInfo(NoteLabel*);

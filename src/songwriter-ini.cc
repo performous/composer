@@ -9,7 +9,6 @@ void FoFMIDIWriter::writeMIDI() const {
 	if (notes.empty()) throw std::runtime_error("No notes");
 	double tempo = s.bpm > 0 ? s.bpm : 120.0;
 	unsigned division = 256;  // Allow for very precise timing
-	unsigned endtc = round(tempo / 60.0 * division * notes.back().end);
 	midifile::Writer writer(1, 2, division);
 	using midifile::Event;
 	writer.startTrack();

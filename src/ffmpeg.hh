@@ -7,6 +7,7 @@
 #include <QWaitCondition>
 #include <QScopedPointer>
 
+#include <cstdint>
 #include <memory>
 #include <vector>
 
@@ -61,7 +62,7 @@ public:
 	void setRateChannels(unsigned rate, unsigned channels) { m_rate = rate; m_channels = channels; }
 	unsigned getRate() { return m_rate; }
 	unsigned getChannels() { return m_channels; }
-	AudioQueue(unsigned capacity = 32768): m_ring(capacity), m_channels(), m_position(), m_size(), m_eof() {}
+	AudioQueue(unsigned capacity = 32768): m_ring(capacity), m_rate(), m_channels(), m_position(), m_size(), m_eof() {}
 	
 private:
 	QMutex m_mutex;
@@ -132,6 +133,7 @@ class FFmpeg: public QThread {
 	std::unique_ptr<AVCodecContext, AVCodecContextDeleter> pAudioCodecCtx;
 
 	int audioStream;
+	std::vector<int16_t> m_output; ///< Resampler output buffer, reused between frames
 	static QMutex s_avcodec_mutex; // Used for avcodec_open/close (which use some static crap and are thus not thread-safe)
 };
 

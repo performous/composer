@@ -33,7 +33,7 @@ struct Operation
 
 	/// Overloaded template getter for param at certain position (1-based)
 	template<typename T>
-	T param(int index) const { validate(index); m_params[index].value<T>(); }
+	T param(int index) const { validate(index); return m_params[index].value<T>(); }
 
 	// Get Operation parameter at certain index (1-based)
 

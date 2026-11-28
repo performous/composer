@@ -40,8 +40,10 @@ void Synth::createBuffer(QByteArray &buffer, int note, double length) {
 	const quint64 samples = length * SampleRate;
 	buffer.clear();
 	buffer.reserve(samples * bytesPerSample);
-	double d = (note + 1) / 13.0;
-	double freq = MusicalScale().getNoteFreq(note + 12);
+	// Timbre varies slightly within the octave, the pitch is the real note pitch
+	const int pc = ((note % 12) + 12) % 12;
+	double d = (pc + 1) / 13.0;
+	double freq = MusicalScale().getNoteFreq(note);
 	double phase = 0;
 	// Synthesize tones
 	for (size_t i = 0; i < samples; ++i) {
@@ -103,7 +105,7 @@ void Synth::calcNext() {
 	if (n.begin != m_noteBegin) {
 		// Need to create a new buffer
 		m_noteBegin = n.begin;
-		createBuffer(m_soundData[m_curBuffer], n.note % 12, n.length / m_rate);
+		createBuffer(m_soundData[m_curBuffer], n.note, n.length / m_rate);
 	}
 	// Compensate for the time spent in this function
 	m_delay -= timer.elapsed() / 1000.0;

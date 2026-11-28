@@ -49,7 +49,7 @@ public:
 	void setFloating(bool state) { m_floating = state; QTimer::singleShot(render_delay, this, SLOT(updatePixmap())); }
 	bool isLineBreak() const { return m_note.lineBreak; }
 	void setLineBreak(bool state) { m_note.lineBreak = state; QTimer::singleShot(render_delay, this, SLOT(updatePixmap())); }
-	void setType(int newtype) { m_note.type = Note::types[newtype]; QTimer::singleShot(render_delay, this, SLOT(updatePixmap())); }
+	void setType(int newtype) { m_note.type = Note::typeFromInt(newtype); QTimer::singleShot(render_delay, this, SLOT(updatePixmap())); }
 
 	void startResizing(int dir);
 	void startDragging(const QPoint& point);

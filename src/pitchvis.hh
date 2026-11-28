@@ -7,6 +7,7 @@
 #include <QMutex>
 #include <QWaitCondition>
 #include <QPainterPath>
+#include <algorithm>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -39,7 +40,7 @@ public:
 	void cancel();
 	void paint(int x1, int y1, int x2, int y2);
 	bool newDataAvailable() const { return moreAvailable; }
-	double getProgress() const { return position / duration; }
+	double getProgress() const { return done ? 1.0 : (duration > 0.0 && std::isfinite(duration) ? std::min(0.999, position / duration) : 0.0); }
 	double getDuration() const { return duration; }
 	int guessNote(double begin, double end, int initial);
 
@@ -59,7 +60,8 @@ private:
 	double position;  ///< Position while analyzing
 	double duration;  ///< Song duration (or estimation while analyzing)
 	bool moreAvailable;
-	bool quit;  ///< Quit at the frst chance
+	bool done;  ///< Analysis finished (successfully or not)
+	bool quit;  ///< Quit at the first chance
 	bool cancelled;  ///< Cancel analyzing, but use what was done so far
 	bool restart;  ///< Should we start the rendering again?
 	QWaitCondition condition;
