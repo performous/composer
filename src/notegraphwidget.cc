@@ -15,6 +15,8 @@
 #include "song.hh"
 #include "util.hh"
 #include "busydialog.hh"
+#include "theme.hh"
+#include <QApplication>
 
 
 namespace {
@@ -28,15 +30,33 @@ namespace {
 }
 
 /*static*/ const int NoteGraphWidget::Height = 768;
-/*static*/ const QString NoteGraphWidget::BGColor = "#222";
+
+/// Transparent child above the note labels that paints the pitch curves
+class PitchOverlay: public QWidget
+{
+public:
+	PitchOverlay(NoteGraphWidget* graph): QWidget(graph), m_graph(graph) {
+		setAttribute(Qt::WA_TransparentForMouseEvents);
+		setAttribute(Qt::WA_NoSystemBackground);
+	}
+protected:
+	void paintEvent(QPaintEvent*) override {
+		QPainter painter(this);
+		for (int i = 0; i < MaxPitchVis; ++i)
+			if (!m_graph->m_pixmap[i].isNull()) painter.drawPixmap(m_graph->m_pixmapPos[i], m_graph->m_pixmap[i]);
+	}
+private:
+	NoteGraphWidget* m_graph;
+};
 
 NoteGraphWidget::NoteGraphWidget(QWidget *parent)
 	: NoteLabelManager(parent), m_mouseHotSpot(), m_seeking(), m_actionHappened(),
 	m_seekHandle(this), m_nextNotePixmap(), m_notePixmapTimer(), m_analyzeTimer(),
-	m_playbackTimer(), m_playbackPos(), m_playbackRate(1.0), m_pixmap(), m_pixmapPos()
+	m_playbackTimer(), m_playbackPos(), m_playbackRate(1.0), m_pixmap(), m_pixmapPos(),
+	m_pitchOverlay(new PitchOverlay(this))
 {
-	setProperty("darkBackground", true);
-	setStyleSheet("QLabel[darkBackground=\"true\"] { background: " + BGColor + "; }");
+	raiseOverlays();
+	setAttribute(Qt::WA_OpaquePaintEvent); // paintEvent() fills everything
 
 	// Initially expanding horizontally to fill the space
 	QSizePolicy sp(QSizePolicy::Expanding, QSizePolicy::Fixed);
@@ -222,32 +242,93 @@ void NoteGraphWidget::playbackRateChanged(qreal rate)
 	m_playbackRate = rate;
 }
 
-void NoteGraphWidget::paintEvent(QPaintEvent*)
+namespace {
+	/// Pick a "nice" time step so that labels are at least minPx apart
+	double niceStep(double pixelsPerSecond, double minPx) {
+		static const double steps[] = { 0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300 };
+		for (double s: steps) if (s * pixelsPerSecond >= minPx) return s;
+		return 600;
+	}
+
+	QString timeLabel(double t, double step) {
+		const int m = int(t / 60);
+		const double s = t - 60 * m;
+		if (step < 1.0) return QString("%1:%2").arg(m).arg(s, 4, 'f', step < 0.5 ? 2 : 1, QChar('0'));
+		return QString("%1:%2").arg(m).arg(int(std::round(s)), 2, 10, QChar('0'));
+	}
+}
+
+void NoteGraphWidget::paintEvent(QPaintEvent* event)
 {
 	// Find out the viewport
 	int x1, y1, x2, y2;
 	calcViewport(x1, y1, x2, y2);
+	const QRect dirty = event->rect();
 
 	QPainter painter(this);
 
-	// PitchVis pixmap
-	for (int i = 0; i < MaxPitchVis; ++i) {
-		if (!m_pixmap[i].isNull())
-			painter.drawPixmap(m_pixmapPos[i], m_pixmap[i]);
+	// Semitone rows: sharps are darker, like the black keys of the piano
+	MusicalScale scale;
+	for (int n = 0; n < 48; ++n) {
+		const int top = n2px(n + 0.5), bottom = n2px(n - 0.5);
+		if (bottom < dirty.top() || top > dirty.bottom()) continue;
+		painter.fillRect(QRect(dirty.left(), top, dirty.width(), bottom - top), scale.isSharp(n) ? Theme::rowSharp() : Theme::rowNatural());
+	}
+	// Octave boundaries (below each C) and the C row labels
+	painter.setPen(QPen(Theme::octaveLine(), 1));
+	for (int n = 0; n < 48; n += 12) {
+		const int y = n2px(n - 0.5);
+		painter.drawLine(dirty.left(), y, dirty.right(), y);
 	}
 
-	// Octave lines
-	QPen pen; pen.setWidth(1); pen.setColor(QColor("#666"));
-	painter.setPen(pen);
-	for (int i = 1; i < 4; ++i)
-		painter.drawLine(x1, n2px(i*12), x2, n2px(i*12));
+	// Vertical time grid
+	const double major = niceStep(m_pixelsPerSecond, 90);
+	const double minor = major >= 1.0 ? major / (major >= 10 ? 5 : (major == 2 ? 4 : 5)) : major / 2;
+	{
+		const double t1 = px2s(dirty.left()), t2 = px2s(dirty.right() + 1);
+		painter.setPen(QPen(Theme::gridLine(), 1));
+		for (double t = std::floor(t1 / minor) * minor; t <= t2; t += minor) {
+			const int x = s2px(t);
+			painter.drawLine(x, dirty.top(), x, dirty.bottom());
+		}
+		painter.setPen(QPen(Theme::gridLineMajor(), 1));
+		for (double t = std::floor(t1 / major) * major; t <= t2; t += major) {
+			const int x = s2px(t);
+			painter.drawLine(x, dirty.top(), x, dirty.bottom());
+		}
+	}
+
+	// Time ruler, sticky on top of the viewport
+	{
+		QFont font = painter.font();
+		font.setPointSizeF(font.pointSizeF() * 0.8);
+		painter.setFont(font);
+		const int rulerH = 20;
+		const QRect ruler(dirty.left(), y1, dirty.width(), rulerH);
+		if (ruler.intersects(dirty)) {
+			QColor bg = Theme::graphBg(); bg.setAlpha(225);
+			painter.fillRect(ruler, bg);
+			painter.setPen(QPen(Theme::octaveLine(), 1));
+			painter.drawLine(ruler.bottomLeft(), ruler.bottomRight());
+			const double t1 = px2s(dirty.left() - 60), t2 = px2s(dirty.right() + 1);
+			for (double t = std::max(0.0, std::floor(t1 / minor) * minor); t <= t2; t += minor) {
+				const int x = s2px(t);
+				const bool isMajor = std::abs(std::remainder(t, major)) < 1e-6;
+				painter.setPen(isMajor ? Theme::dimText() : Theme::octaveLine());
+				painter.drawLine(x, y1 + rulerH - (isMajor ? 7 : 4), x, y1 + rulerH - 1);
+				if (isMajor) painter.drawText(QRect(x + 4, y1, 80, rulerH - 3), Qt::AlignLeft | Qt::AlignVCenter, timeLabel(t, major));
+			}
+		}
+	}
 
 	// Selection box
-	if (!m_mouseHotSpot.isNull()) {
-		QPoint mousep = mapFromGlobal(QCursor::pos());
-		pen.setWidth(2); pen.setColor(QColor("#800"));
-		painter.setPen(pen);
-		painter.drawRect(QRect(m_mouseHotSpot, mousep));
+	if (!m_mouseHotSpot.isNull() && (QApplication::mouseButtons() & Qt::LeftButton) && !(QApplication::keyboardModifiers() & Qt::AltModifier)) {
+		const QRect box = QRect(m_mouseHotSpot, mapFromGlobal(QCursor::pos())).normalized();
+		QColor fill = Theme::selection(); fill.setAlpha(40);
+		painter.setRenderHint(QPainter::Antialiasing);
+		painter.setPen(QPen(Theme::selection(), 1.5));
+		painter.setBrush(fill);
+		painter.drawRoundedRect(QRectF(box).adjusted(0.5, 0.5, -0.5, -0.5), 3, 3);
 	}
 }
 
@@ -257,7 +338,19 @@ void NoteGraphWidget::updatePixmap(const QImage &image, const QPoint &position, 
 	// This gets actually called in our own thread by our own event loop (queued connection)
 	m_pixmap[visId] = QPixmap::fromImage(image);
 	m_pixmapPos[visId] = position;
-	update();
+	m_pitchOverlay->update();
+}
+
+void NoteGraphWidget::resizeEvent(QResizeEvent *)
+{
+	m_pitchOverlay->setGeometry(rect());
+	updatePitch();
+}
+
+void NoteGraphWidget::raiseOverlays()
+{
+	m_pitchOverlay->raise();
+	m_seekHandle.raise();
 }
 
 void NoteGraphWidget::updatePitch()
@@ -777,9 +870,26 @@ QString NoteGraphWidget::dumpLyrics() const
 SeekHandle::SeekHandle(QWidget *parent)
 	: QLabel(parent)
 {
-	QImage image(8, NoteGraphWidget::Height, QImage::Format_ARGB32_Premultiplied);
-	image.fill(qRgba(128, 128, 128, 128));
+	// Playhead: a thin line with grip triangles at both ends, inside a wider
+	// transparent label so that it is easy to grab
+	const int w = 15, h = NoteGraphWidget::Height;
+	QImage image(w, h, QImage::Format_ARGB32_Premultiplied);
+	image.fill(Qt::transparent);
+	{
+		QPainter p(&image);
+		p.setRenderHint(QPainter::Antialiasing);
+		const QColor c = Theme::playhead();
+		QColor glow = c; glow.setAlpha(50);
+		p.fillRect(QRectF(w / 2.0 - 2.5, 0, 5, h), glow);
+		p.fillRect(QRectF(w / 2.0 - 1, 0, 2, h), c);
+		p.setPen(Qt::NoPen);
+		p.setBrush(c);
+		p.drawPolygon(QPolygonF({ QPointF(0, 0), QPointF(w, 0), QPointF(w / 2.0, 9) }));
+		p.drawPolygon(QPolygonF({ QPointF(0, h), QPointF(w, h), QPointF(w / 2.0, h - 9) }));
+	}
 	setPixmap(QPixmap::fromImage(image));
+	setAttribute(Qt::WA_TranslucentBackground);
+	setFixedSize(w, h);
 	setMouseTracking(true);
 	setStatusTip(tr("Seek by dragging"));
 }

@@ -6,6 +6,8 @@
 #include <iostream>
 #include "notelabel.hh"
 #include "notegraphwidget.hh"
+#include "theme.hh"
+#include <algorithm>
 
 namespace {
 	static const int text_margin = 3; // Margin of the label texts
@@ -19,6 +21,8 @@ const double NoteLabel::min_length = 0.05; // How many seconds minimum
 NoteLabel::NoteLabel(const Note &note, QWidget *parent, bool floating)
 	: QLabel(parent), m_note(note), m_selected(false), m_floating(floating), m_resizing(0), m_hotspot()
 {
+	setFixedHeight(labelHeight());
+	setAttribute(Qt::WA_TranslucentBackground);
 	updateLabel();
 	setMouseTracking(true);
 	hide();
@@ -28,55 +32,71 @@ NoteLabel::NoteLabel(const Note &note, QWidget *parent, bool floating)
 	// pixmaps later on once the final NoteLabels have been found.
 }
 
+int NoteLabel::labelHeight()
+{
+	static const int h = [] {
+		QFont font;
+		font.setPointSizeF(font.pointSizeF() * 0.9);
+		return std::max(18, QFontMetrics(font).height() + 2 * text_margin);
+	}();
+	return h;
+}
+
 void NoteLabel::updatePixmap()
 {
 	if (isHidden()) return;
-	QFont font;
-	font.setStyleStrategy(QFont::ForceOutline);
-	QFontMetrics metric(font);
 	NoteGraphWidget *ngw = qobject_cast<NoteGraphWidget*>(parent());
-	QSize size(100, metric.size(Qt::TextSingleLine, lyric()).height() + 2 * text_margin);
-	if (ngw) size.setWidth(ngw->s2px(m_note.length()));
+	QSize size(100, labelHeight());
+	if (ngw) size.setWidth(std::max(2, ngw->s2px(m_note.length())));
 
-	if (size.isEmpty()) return;
+	// Render at device resolution for crisp text and outlines
+	const qreal dpr = devicePixelRatioF();
+	QImage image(size * dpr, QImage::Format_ARGB32_Premultiplied);
+	image.setDevicePixelRatio(dpr);
+	image.fill(Qt::transparent);
 
-	QImage image(size.width(), size.height(), QImage::Format_ARGB32_Premultiplied);
-	image.fill(qRgba(0, 0, 0, 0));
-
-	QLinearGradient gradient(0, 0, 0, image.height()-1);
-	float ff = m_floating ? 1.0f : 0.6f;
-	int alpha = m_floating ? 160 : ( isSelected() ? 80 : 220 );
-	gradient.setColorAt(0.0, m_floating ? QColor(255, 255, 255, alpha) : QColor(50, 50, 50, alpha));
-	if (m_note.type == Note::NORMAL) {
-		gradient.setColorAt(0.2, QColor(100 * ff, 100 * ff, 255 * ff, alpha));
-		gradient.setColorAt(0.8, QColor(100 * ff, 100 * ff, 255 * ff, alpha));
-		gradient.setColorAt(1.0, QColor(100 * ff, 100 * ff, 200 * ff, alpha));
-	} else if (m_note.type == Note::GOLDEN) {
-		gradient.setColorAt(0.2, QColor(255 * ff, 255 * ff, 100 * ff, alpha));
-		gradient.setColorAt(0.8, QColor(255 * ff, 255 * ff, 100 * ff, alpha));
-		gradient.setColorAt(1.0, QColor(160 * ff, 160 * ff, 100 * ff, alpha));
-	} else if (m_note.type == Note::FREESTYLE) {
-		gradient.setColorAt(0.2, QColor(100 * ff, 180 * ff, 100 * ff, alpha));
-		gradient.setColorAt(0.8, QColor(100 * ff, 180 * ff, 100 * ff, alpha));
-		gradient.setColorAt(1.0, QColor(100 * ff, 120 * ff, 100 * ff, alpha));
-	}
-
+	const QColor base = Theme::noteColor(m_note.type);
 	{
 		QPainter painter(&image);
 		painter.setRenderHint(QPainter::Antialiasing);
-		painter.setPen(isSelected() ? Qt::red : Qt::black); // Hilight selected note
+		painter.setRenderHint(QPainter::TextAntialiasing);
+		const QRectF body = QRectF(QPointF(0, 0), QSizeF(size)).adjusted(0.75, 0.75, -0.75, -0.75);
+		const qreal radius = std::min(body.height() / 2.0, 7.0);
+
+		// Body: translucent so that the pitch curve below stays visible.
+		// Floating notes (automatically placed, not timed yet) are fainter.
+		QLinearGradient gradient(0, 0, 0, size.height());
+		const int alpha = m_floating ? 60 : (isSelected() ? 190 : 120);
+		QColor top = base.lighter(135); top.setAlpha(alpha);
+		QColor bottom = base.darker(115); bottom.setAlpha(alpha);
+		gradient.setColorAt(0.0, top);
+		gradient.setColorAt(1.0, bottom);
+
+		QPen outline(isSelected() ? QColor(Qt::white) : base.lighter(150), isSelected() ? 2.0 : 1.2);
+		if (m_floating && !isSelected()) outline.setStyle(Qt::DashLine);
+		painter.setPen(outline);
 		painter.setBrush(gradient);
-		painter.drawRoundedRect(QRectF(0.5, 0.5, image.width()-1, image.height()-1), 8, 8);
+		painter.drawRoundedRect(body, radius, radius);
 
-		painter.setFont(font);
-		painter.setPen(isSelected() ? Qt::red : Qt::white);
-		painter.drawText(QRect(QPoint(text_margin, text_margin), QSize(size.width()-text_margin*2, size.height()-text_margin*2)), Qt::AlignCenter, lyric());
-
-		// Render sentence end indicator
+		// Phrase start marker
 		if (m_note.lineBreak) {
-			painter.setPen(QPen(QBrush(QColor(255, 0, 0)), 4));
-			painter.drawLine(2, 0, 2, image.height()-1);
+			painter.setPen(Qt::NoPen);
+			painter.setBrush(Theme::accent());
+			painter.drawRoundedRect(QRectF(0, 0, 4, size.height()), 2, 2);
 		}
+
+		// Lyric, elided when the note is too short
+		QFont font;
+		font.setPointSizeF(font.pointSizeF() * 0.9);
+		if (isSelected()) font.setBold(true);
+		painter.setFont(font);
+		const QRect textRect(QPoint(text_margin + (m_note.lineBreak ? 3 : 0), 0),
+		  QSize(size.width() - 2 * text_margin - (m_note.lineBreak ? 3 : 0), size.height()));
+		const QString text = QFontMetrics(font).elidedText(lyric().trimmed(), Qt::ElideRight, textRect.width());
+		painter.setPen(QColor(0, 0, 0, 120)); // Subtle shadow for contrast on the pitch curve
+		painter.drawText(textRect.translated(0, 1), Qt::AlignCenter, text);
+		painter.setPen(m_floating ? Theme::text().darker(115) : QColor(Qt::white));
+		painter.drawText(textRect, Qt::AlignCenter, text);
 	}
 
 	setPixmap(QPixmap::fromImage(image));

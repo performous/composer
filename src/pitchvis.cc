@@ -10,6 +10,7 @@
 #include <QProgressDialog>
 #include <QLabel>
 #include <QSettings>
+#include "theme.hh"
 
 PitchVis::PitchVis(QString const& filename, QWidget *parent, int visId)
 	: QThread(parent), mutex(), fileName(filename), position(), duration(), moreAvailable(), done(), quit(),
@@ -162,8 +163,9 @@ void PitchVis::renderer() {
 			painter.fillRect(image.rect(), QColor(0,0,0,0));
 
 			QPen pen;
-			pen.setWidth(8);
+			pen.setWidthF(3.5);
 			pen.setCapStyle(Qt::RoundCap);
+			const QColor base = m_visId == 0 ? Theme::pitch() : Theme::pitchSecondary();
 
 			PitchVis::Paths const& paths = getPaths();
 			for (PitchVis::Paths::const_iterator it = paths.begin(), itend = paths.end(); it != itend; ++it) {
@@ -177,10 +179,10 @@ void PitchVis::renderer() {
 					// TODO: Take y-size into account (change also the paint calls in NoteGraphWidget)
 					int x = widget->s2px(it2->time) - x1;
 					int y = widget->n2px(it2->note);
-					if (m_visId == 0)
-						pen.setColor(QColor(32 + 64 * it->channel, clamp<int>(127 + it2->level, 32, 255), 32, 128));
-					else
-						pen.setColor(QColor(clamp<int>(127 + it2->level, 32, 255), 32, 32 + 32 * it->channel, 100));
+					// Louder = more opaque; the second channel is slightly darker
+					QColor c = it->channel ? base.darker(125) : base;
+					c.setAlpha(clamp<int>(255 + 4 * it2->level, 90, 235));
+					pen.setColor(c);
 					painter.setPen(pen);
 					if (it2 != fragments.begin()) painter.drawLine(oldx, oldy, x, y);
 					oldx = x; oldy = y;

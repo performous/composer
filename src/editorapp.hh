@@ -12,6 +12,7 @@
 class QAudioOutput;
 
 class QProgressBar;
+class QScrollArea;
 class QPushButton;
 class QCloseEvent;
 class NoteLabel;
@@ -27,18 +28,26 @@ public:
 };
 
 
-class Piano: public QLabel
+/// Piano keyboard aligned with the note graph rows (follows its vertical scrolling)
+class Piano: public QWidget
 {
 	Q_OBJECT
 public:
-	Piano(QWidget *parent = 0);
-public slots:
-	void updatePixmap(NoteGraphWidget *ngw);
+	Piano(QWidget *parent = nullptr);
+	void setNoteGraph(NoteGraphWidget *ngw, QScrollArea *scroller);
 protected:
-	void mousePressEvent(QMouseEvent *event);
-	void mouseMoveEvent(QMouseEvent *event);
+	void paintEvent(QPaintEvent *event) override;
+	void mousePressEvent(QMouseEvent *event) override;
+	void mouseMoveEvent(QMouseEvent *event) override;
+	void leaveEvent(QEvent *event) override;
 private:
+	int contentOffset() const;
+	QRect visibleArea() const;
+	int noteAt(int y) const;
 	BufferPlayer *m_player;
+	NoteGraphWidget *m_ngw = nullptr;
+	QScrollArea *m_scroller = nullptr;
+	int m_hover = -1;
 };
 
 

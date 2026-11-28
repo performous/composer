@@ -385,6 +385,7 @@ void NoteLabelManager::doOperation(const Operation& op, int flags)
 				if (m_notes.isEmpty() || id > m_notes.size()) m_notes.push_back(newLabel);
 				else m_notes.insert(id, newLabel);
 				if (flags & Operation::SELECT_NEW) selectNote(newLabel, false);
+				raiseOverlays();
 			} else {
 				const int idx = op.i(1);
 				if (idx < 0 || idx >= m_notes.size())
