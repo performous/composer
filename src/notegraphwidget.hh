@@ -151,6 +151,7 @@ public slots:
 signals:
 	void analyzeProgress(int, int);
 	void seeked(qint64 time);
+	void togglePlayback();
 	void updatedNotes();
 	
 protected:
@@ -186,6 +187,7 @@ private:
 	QPixmap m_pixmap[MaxPitchVis];
 	QPoint m_pixmapPos[MaxPitchVis];
 	QWidget* m_pitchOverlay; ///< Draws the pitch curves above the notes
+	bool m_wasEmpty = true; ///< For repainting the empty state hint
 	friend class PitchOverlay;
 };
 

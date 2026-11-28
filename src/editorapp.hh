@@ -79,6 +79,11 @@ private:
 	void playButton();
 	void readSettings();
 	void writeSettings();
+	void setupToolBar();
+	void setupRecentFiles();
+	void addRecentFile(const QString& fileName);
+	void updateRecentMenu();
+	void openDroppedFile(const QString& fileName);
 
 public slots:
 	void operationDone(const Operation &op);
@@ -93,6 +98,7 @@ public slots:
 	void statusBarMessage(const QString& message);
 	void updatePiano(int y);
 	void clearLabelHighlights();
+	void updateTimeLabel(qint64 position);
 
 	// Automatic slots
 
@@ -156,6 +162,8 @@ public slots:
 
 protected:
 	void closeEvent(QCloseEvent *event);
+	void dragEnterEvent(QDragEnterEvent *event) override;
+	void dropEvent(QDropEvent *event) override;
 
 private slots:
 	void updatedNotes();
@@ -169,6 +177,9 @@ private:
 	QScopedPointer<Song> song;
 	QMediaPlayer *player;
 	QAudioOutput *audioOutput = nullptr;
+	QAction *actionPlay = nullptr;
+	QLabel *timeLabel = nullptr;
+	QMenu *recentMenu = nullptr;
 	BufferPlayer *bufferPlayers[2];
 	QScopedPointer<Synth> synth;
 	Piano *piano;

@@ -321,6 +321,25 @@ void NoteGraphWidget::paintEvent(QPaintEvent* event)
 		}
 	}
 
+	// Empty state: tell what to do
+	if (m_notes.isEmpty()) {
+		const QRect view(x1, y1 + 20, x2 - x1, y2 - y1 - 40);
+		QFont font = painter.font();
+		font.setPointSizeF(font.pointSizeF() * 1.6);
+		font.setBold(true);
+		painter.setFont(font);
+		painter.setPen(Theme::text());
+		const int lineH = QFontMetrics(font).height();
+		painter.drawText(view.adjusted(0, -lineH * 2, 0, -lineH * 2), Qt::AlignCenter, tr("Let's write some notes"));
+		font.setPointSizeF(font.pointSizeF() / 1.6);
+		font.setBold(false);
+		painter.setFont(font);
+		painter.setPen(Theme::dimText());
+		painter.drawText(view, Qt::AlignCenter,
+		  tr("Drop a music file and a lyrics text here,\nor open an UltraStar / SingStar / FoF / LRC song (Ctrl+O).\n\n"
+		     "Then press Space to play and time the phrases with N, M and the mouse."));
+	}
+
 	// Selection box
 	if (!m_mouseHotSpot.isNull() && (QApplication::mouseButtons() & Qt::LeftButton) && !(QApplication::keyboardModifiers() & Qt::AltModifier)) {
 		const QRect box = QRect(m_mouseHotSpot, mapFromGlobal(QCursor::pos())).normalized();
@@ -425,7 +444,13 @@ void NoteGraphWidget::updateNotes(bool leftToRight)
 			gap = FloatingGap(leftToRight ? n.end : n.begin);
 		}
 	}
-	
+
+	// The empty state hint is painted by paintEvent()
+	if (m_notes.isEmpty() != m_wasEmpty) {
+		m_wasEmpty = m_notes.isEmpty();
+		update();
+	}
+
 	emit updatedNotes();
 }
 
@@ -583,9 +608,17 @@ void NoteGraphWidget::mouseReleaseEvent(QMouseEvent *event)
 
 void NoteGraphWidget::wheelEvent(QWheelEvent *event)
 {
-	// Wheel = Zoom
+	// Wheel = Zoom, Shift + wheel or horizontal (touchpad) scrolling = scroll in time
 	const QPoint delta = event->angleDelta();
-	if (delta.y() != 0 && std::abs(delta.y()) >= std::abs(delta.x())) {
+	const bool horizontal = std::abs(delta.x()) > std::abs(delta.y());
+	if ((horizontal || (event->modifiers() & Qt::ShiftModifier)) && getScrollArea()) {
+		QScrollBar* bar = getScrollArea()->horizontalScrollBar();
+		const int d = horizontal ? delta.x() : delta.y();
+		bar->setValue(bar->value() - d);
+		event->accept();
+		return;
+	}
+	if (delta.y() != 0) {
 		float numDegrees = delta.y() / 8.0f; // Qt resolution is 8th of a degree
 		float numSteps = numDegrees / 15; // Usually mice have 15 degree steps
 		zoom(numSteps, px2s(int(event->position().x())));
@@ -671,6 +704,15 @@ void NoteGraphWidget::keyPressEvent(QKeyEvent *event)
 		move(selectedNote(), -1);
 	} else if (k == Qt::Key_Escape) { // Unselect all note(s)
 		selectNote(NULL);
+	} else if (k == Qt::Key_Space && !event->isAutoRepeat()) { // Play / pause
+		emit togglePlayback();
+	} else if (k == Qt::Key_Home) { // Back to the start
+		seek(0);
+		if (QScrollArea* sa = getScrollArea()) sa->horizontalScrollBar()->setValue(0);
+	} else if (k == Qt::Key_End) { // Go to the last note
+		if (!m_notes.isEmpty()) selectNote(m_notes.back());
+		if (QScrollArea* sa = getScrollArea(); sa && !m_notes.isEmpty())
+			sa->ensureVisible(s2px(m_notes.back()->note().end), sa->verticalScrollBar()->value(), sa->width() / 3, 0);
 	} else {
 		QWidget::keyPressEvent(event);
 	}
@@ -678,6 +720,9 @@ void NoteGraphWidget::keyPressEvent(QKeyEvent *event)
 
 void NoteGraphWidget::dragEnterEvent(QDragEnterEvent *event)
 {
+	// Files are handled by the main window (music, songs, projects); file
+	// managers also provide them as text/plain URIs which are not lyrics.
+	if (event->mimeData()->hasUrls()) { event->ignore(); return; }
 	if (event->mimeData()->hasFormat("text/plain"))
 		event->acceptProposedAction();
 }
@@ -818,7 +863,7 @@ QString NoteGraphWidget::getCurrentSentence() const
 		for (int i = id; i < m_notes.size(); ++i) {
 			if (i != id && m_notes[i]->note().lineBreak) break;
 			// Selected notes are highlighted with different color
-			if (m_notes[i]->isSelected()) lyrics += "<span style=\"color: #a00;\">";
+			if (m_notes[i]->isSelected()) lyrics += "<span style=\"color: " + Theme::accent().name() + ";\">";
 			lyrics += m_notes[i]->lyric();
 			if (m_notes[i]->isSelected()) lyrics += "</span>";
 			lyrics += " ";
