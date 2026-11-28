@@ -18,6 +18,7 @@
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QLabel>
+#include <algorithm>
 #include <cmath>
 #include <QTimer>
 #include <QMediaPlayer>

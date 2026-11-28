@@ -1,4 +1,5 @@
 #include "scrollbar.hh"
+#include <algorithm>
 #include <QPainter>
 #include <QPainterPath>
 #include <QResizeEvent>
