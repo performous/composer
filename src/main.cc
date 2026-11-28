@@ -3,6 +3,8 @@
 #include <iostream>
 #include "config.hh"
 #include "editorapp.hh"
+#include "theme.hh"
+#include <QSettings>
 
 #ifdef STATIC_PLUGINS
 #include <QtPlugin>
@@ -51,6 +53,8 @@ int main(int argc, char *argv[])
 	QString locale = QLocale::system().name();
 	QTranslator translator;
 	if (translator.load(locale)) app.installTranslator(&translator);
+
+	Theme::apply(app, QSettings().value("darktheme", true).toBool());
 
 	EditorApp window;
 	window.show();

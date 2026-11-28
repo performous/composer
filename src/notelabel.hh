@@ -33,6 +33,9 @@ public:
 
 	NoteLabel(const Note &note, QWidget *parent, bool floating = true);
 
+	/// Height of every note label in pixels
+	static int labelHeight();
+
 	QString lyric() const { return m_note.syllable; }
 	void setLyric(const QString &text) { m_note.syllable = text; QTimer::singleShot(render_delay, this, SLOT(updatePixmap())); }
 	QString description(bool multiline) const;

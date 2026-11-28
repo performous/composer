@@ -27,6 +27,9 @@
 #include "gettingstarted.hh"
 #include "busydialog.hh"
 #include "util.hh"
+#include "theme.hh"
+#include <QScrollArea>
+#include <QSet>
 
 namespace {
 	static const QString PROJECT_SAVE_FILE_EXTENSION = "songproject"; // FIXME: Nice extension here
@@ -55,6 +58,20 @@ EditorApp::EditorApp(QWidget *parent)
 	readSettings();
 
 	ui.helpDock->setVisible(false);
+
+	// View > Dark theme
+	{
+		QAction* darkTheme = new QAction(tr("&Dark theme"), this);
+		darkTheme->setCheckable(true);
+		darkTheme->setChecked(QSettings().value("darktheme", true).toBool());
+		darkTheme->setStatusTip(tr("Switch between the dark theme and the system look"));
+		ui.menu_View->addSeparator();
+		ui.menu_View->addAction(darkTheme);
+		connect(darkTheme, &QAction::toggled, this, [](bool dark) {
+			QSettings().setValue("darktheme", dark);
+			Theme::apply(*qApp, dark);
+		});
+	}
 
 	// Some icons to make menus etc prettier
 	setWindowIcon(QIcon::fromTheme("composer", QIcon(":/icons/composer.png")));
@@ -140,10 +157,12 @@ EditorApp::EditorApp(QWidget *parent)
 	// The piano keys
 	piano = new Piano(ui.topFrame);
 	QHBoxLayout *hl = new QHBoxLayout(ui.topFrame);
+	hl->setContentsMargins(0, 0, 0, 0);
+	hl->setSpacing(0);
 	hl->addWidget(piano);
 	hl->addWidget(ui.noteGraphScroller);
 	ui.topFrame->setLayout(hl);
-	connect(ui.noteGraphScroller->verticalScrollBar(), SIGNAL(valueChanged(int)), this, SLOT(updatePiano(int)));
+	connect(ui.noteGraphScroller->verticalScrollBar(), &QScrollBar::valueChanged, this, &EditorApp::updatePiano);
 
 	// NoteGraph setup down here so that the objects we setup signals are already created
 	setupNoteGraph();
@@ -151,8 +170,6 @@ EditorApp::EditorApp(QWidget *parent)
 
 	connect(ui.cmdMusicFile, &QPushButton::clicked, this, &EditorApp::on_actionMusicFile_triggered);
 	connect(ui.cmdVideoFile, &QPushButton::clicked, this, &EditorApp::chooseVideoFile);
-
-	piano->updatePixmap(noteGraph);
 
 	song.reset(new Song);
 
@@ -182,6 +199,10 @@ void EditorApp::setupNoteGraph()
 	connect(statusbarButton, SIGNAL(clicked()), noteGraph, SLOT(abortPitch()));
 	connect(ui.noteGraphScroller->horizontalScrollBar(), SIGNAL(valueChanged(int)), noteGraph, SLOT(updatePitch()));
 	connect(ui.noteGraphScroller->verticalScrollBar(), SIGNAL(valueChanged(int)), noteGraph, SLOT(updatePitch()));
+	// The ruler and note names are sticky in the viewport: repaint them on scroll
+	connect(ui.noteGraphScroller->horizontalScrollBar(), &QScrollBar::valueChanged, noteGraph, qOverload<>(&QWidget::update));
+	connect(ui.noteGraphScroller->verticalScrollBar(), &QScrollBar::valueChanged, noteGraph, qOverload<>(&QWidget::update));
+	if (piano) piano->setNoteGraph(noteGraph, ui.noteGraphScroller);
 	connect(ui.actionCut, SIGNAL(triggered()), noteGraph, SLOT(cut()));
 	connect(ui.actionCopy, SIGNAL(triggered()), noteGraph, SLOT(copy()));
 	connect(ui.actionPaste, SIGNAL(triggered()), noteGraph, SLOT(paste()));
@@ -335,10 +356,8 @@ void EditorApp::updateNoteInfo(NoteLabel *note)
 		ui.chkLineBreak->setChecked(note->note().lineBreak);
 	}
 	updateMenuStates();
-	// Update piano
-	if (piano && noteGraph) {
-		piano->updatePixmap(noteGraph);
-	}
+	// Update piano (selection highlights)
+	if (piano) piano->update();
 }
 
 void EditorApp::analyzeProgress(int value, int maximum)
@@ -1142,91 +1161,122 @@ AboutDialog::AboutDialog(QWidget* parent)
 
 
 
-namespace {
-	bool selectionMatches(int n, NoteGraphWidget *ngw) {
-		if (!ngw) return false;
-		const NoteLabels& nls = ngw->selectedNotes();
-		for (int i = 0; i < nls.size(); ++i)
-			if (nls[i]->note().note == n) return true;
-		return false;
-	}
-}
-
-void EditorApp::updatePiano(int y)
+void EditorApp::updatePiano(int)
 {
-	if (!piano) return;
-	piano->move(piano->x(), ui.noteGraphScroller->y() - y);
+	if (piano) piano->update();
 }
 
-Piano::Piano(QWidget *parent): QLabel(parent), m_player(new BufferPlayer(this))
+Piano::Piano(QWidget *parent): QWidget(parent), m_player(new BufferPlayer(this))
 {
 	setMouseTracking(true);
+	setFixedWidth(52);
+	setToolTip(tr("Click a key to hear its pitch"));
 }
 
-void Piano::updatePixmap(NoteGraphWidget *ngw)
+void Piano::setNoteGraph(NoteGraphWidget *ngw, QScrollArea *scroller)
 {
-	const int notes = 12 * 4; // Four octaves
-	const QColor borderColor = QColor("#c0c0c0");
-	const QColor selectionColor = QColor("#a00");
-	const QColor mouseColor = QColor("#090");
-	int noteHeight = 16;
-	int mousen = round((NoteGraphWidget::Height - mapFromGlobal(QCursor::pos()).y()) / 16.0);
+	m_ngw = ngw;
+	m_scroller = scroller;
+	update();
+}
 
-	QImage image(50, notes * noteHeight, QImage::Format_ARGB32_Premultiplied);
-	image.fill(qRgba(0, 0, 0, 0));
-	setFixedSize(image.width(), image.height());
-	{
-		QPainter painter(&image);
-		MusicalScale scale;
-		QPen pen; pen.setWidth(2);
-		int y = 0;
-		int w = image.width();
-		// Render only the white keys first
-		for (int i = -1; i < notes; ++i) {
-			if (scale.isSharp(i)) continue;
-			int y2 = image.height() - i * noteHeight;  // Note center y
-			y2 -= (scale.isSharp(i + 1) ? 1.0 : 0.5) * noteHeight;  // Key top y
-			// Pick border color according to selection status
-			if (i == mousen) pen.setColor(mouseColor);
-			else if (selectionMatches(i, ngw)) pen.setColor(selectionColor);
-			else pen.setColor(borderColor);
-			painter.setPen(pen);
-			// Skip the first key because y hasn't been calculated yet
-			if (i > -1) {
-				painter.fillRect(0, y2, w, y - y2, QColor("#ffffff"));
-				painter.drawRect(0, y2 + 2, w-1, y - y2 - 2);
-			}
-			y = y2;  // The next key bottom y
+int Piano::contentOffset() const
+{
+	// Piano y of the note graph's y = 0
+	if (!m_scroller || !m_scroller->widget()) return 0;
+	return m_scroller->widget()->mapTo(window(), QPoint()).y() - mapTo(window(), QPoint()).y();
+}
+
+QRect Piano::visibleArea() const
+{
+	if (!m_scroller) return rect();
+	const int top = m_scroller->viewport()->mapTo(window(), QPoint()).y() - mapTo(window(), QPoint()).y();
+	return QRect(0, top, width(), m_scroller->viewport()->height());
+}
+
+int Piano::noteAt(int y) const
+{
+	return int(std::lround((NoteGraphWidget::Height - (y - contentOffset())) / 16.0));
+}
+
+void Piano::paintEvent(QPaintEvent*)
+{
+	QPainter painter(this);
+	const QRect area = visibleArea();
+	painter.fillRect(rect(), palette().color(QPalette::Window));
+	painter.setClipRect(area);
+	painter.setRenderHint(QPainter::Antialiasing);
+
+	MusicalScale scale;
+	const int offset = contentOffset();
+	const int w = width();
+	const QColor white(0xd9, 0xdc, 0xe3), black(0x24, 0x27, 0x2e), seam(0x9a, 0xa0, 0xad);
+	QFont font = painter.font();
+	font.setPointSizeF(font.pointSizeF() * 0.75);
+	painter.setFont(font);
+
+	// Which notes are selected in the graph
+	QSet<int> selected;
+	if (m_ngw) for (const NoteLabel* nl: m_ngw->selectedNotes()) selected.insert(nl->note().note);
+
+	for (int n = 0; n < 48; ++n) {
+		const int yc = offset + NoteGraphWidget::Height - 16 * n;
+		const QRect row(0, yc - 8, w, 16);
+		if (!row.intersects(area)) continue;
+		QColor highlight;
+		if (n == m_hover) highlight = Theme::accent();
+		else if (selected.contains(n)) highlight = Theme::selection();
+		// Piano roll style: every row is a white key, sharps add a black key on the left
+		painter.fillRect(row, white);
+		if (scale.isSharp(n)) {
+			painter.setPen(Qt::NoPen);
+			painter.setBrush(highlight.isValid() ? highlight.darker(130) : black);
+			painter.drawRoundedRect(QRectF(-3, row.top() + 1, w * 0.62 + 3, 14), 3, 3);
+		} else if (highlight.isValid()) {
+			QColor h = highlight; h.setAlpha(170);
+			painter.fillRect(row, h);
 		}
-		// Now render the black keys
-		w *= 0.6;
-		for (int i = 0; i < notes; ++i) {
-			if (!scale.isSharp(i)) continue;
-			y = image.height() - i*noteHeight - noteHeight / 2;
-			// Pick border color according to selection status
-			if (i == mousen) pen.setColor(mouseColor);
-			else if (selectionMatches(i, ngw)) pen.setColor(selectionColor);
-			else pen.setColor(borderColor);
-			painter.setPen(pen);
-			painter.fillRect(0, y, w, noteHeight, QColor("#000000"));
-			painter.drawRect(0, y, w, noteHeight);
+		// Seams between two adjacent white keys (B|C and E|F)
+		const int pc = n % 12;
+		if (pc == 0 || pc == 5) {
+			painter.setPen(QPen(seam, 1));
+			painter.drawLine(0, row.bottom(), w, row.bottom());
+		}
+		if (pc == 0) {
+			painter.setPen(QColor(0x45, 0x4a, 0x55));
+			painter.drawText(row.adjusted(0, 0, -4, 0), Qt::AlignRight | Qt::AlignVCenter, Theme::noteName(n));
 		}
 	}
-	setPixmap(QPixmap::fromImage(image));
+	// Edge towards the graph
+	painter.setClipping(false);
+	painter.setPen(QPen(Theme::octaveLine(), 1));
+	painter.drawLine(w - 1, area.top(), w - 1, area.bottom());
 }
 
 void Piano::mousePressEvent(QMouseEvent *event)
 {
-	if (!m_player) return;
+	if (!m_player || !visibleArea().contains(event->position().toPoint())) return;
+	const int n = noteAt(int(event->position().y()));
+	if (n < 0 || n >= 48) return;
 	QByteArray ba;
-	int n = round((NoteGraphWidget::Height - event->position().toPoint().y()) / 16.0);
 	Synth::createBuffer(ba, n, 0.4);
 	m_player->play(ba);
 }
 
 void Piano::mouseMoveEvent(QMouseEvent *event)
 {
-	updatePixmap(NULL);
+	const int n = visibleArea().contains(event->position().toPoint()) ? noteAt(int(event->position().y())) : -1;
+	if (n != m_hover) {
+		m_hover = n;
+		if (n >= 0 && n < 48) setToolTip(Theme::noteName(n));
+		update();
+	}
+}
+
+void Piano::leaveEvent(QEvent*)
+{
+	m_hover = -1;
+	update();
 }
 
 void EditorApp::on_sliderPlaybackRate_valueChanged(int value)

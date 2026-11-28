@@ -74,7 +74,9 @@ public:
 	double px2n(int px) const;
 
 	double getSongLengthInSeconds() const;
-	void updateWidth(); ///< Resize the widget to fit the whole song at the current zoom
+	void updateWidth();
+	/// Keep overlay children (pitch curve, playhead) above newly created notes
+	virtual void raiseOverlays() {} ///< Resize the widget to fit the whole song at the current zoom
 	
 signals:
 	void updateNoteInfo(NoteLabel*);
@@ -114,7 +116,6 @@ class NoteGraphWidget: public NoteLabelManager
 	Q_OBJECT
 
 public:
-	static const QString BGColor;
 	static const int Height;
 
 	NoteGraphWidget(QWidget *parent = 0);
@@ -160,8 +161,9 @@ protected:
 	void mouseMoveEvent(QMouseEvent * event);
 	void keyPressEvent(QKeyEvent *event);
 	void timerEvent(QTimerEvent *event);
-	void paintEvent(QPaintEvent*);
-	void resizeEvent(QResizeEvent *) { updatePitch(); }
+	void paintEvent(QPaintEvent* event);
+	void resizeEvent(QResizeEvent *);
+	void raiseOverlays() override;
 	void dragEnterEvent(QDragEnterEvent *event);
 	void dropEvent(QDropEvent *event);
 
@@ -183,6 +185,8 @@ private:
 	qreal m_playbackRate;
 	QPixmap m_pixmap[MaxPitchVis];
 	QPoint m_pixmapPos[MaxPitchVis];
+	QWidget* m_pitchOverlay; ///< Draws the pitch curves above the notes
+	friend class PitchOverlay;
 };
 
 
