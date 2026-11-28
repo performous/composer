@@ -36,8 +36,14 @@ jobs:
         run: |
           # Only run the container builds when something in the docker folder or
           # this workflow has changed from master, or if it was cron triggered
-          GIT_OUTPUT="$(git log -n 2 --stat)"
-          if [ $(echo ${GIT_OUTPUT} | grep -c docker/) -gt 0 ] || [ $(echo ${GIT_OUTPUT} | grep -c .github/workflows/linux.yml) -gt 0 ] || [ '${{ github.event_name }}' = 'schedule' ]; then
+          # On a branch or PR, look at every commit since it left master, not only the last two
+          BASE="$(git merge-base HEAD origin/master 2>/dev/null || true)"
+          if [ -n "${BASE}" ] && [ "${BASE}" != "$(git rev-parse HEAD)" ]; then
+            CHANGED="$(git diff --name-only "${BASE}" HEAD)"
+          else
+            CHANGED="$(git log -n 2 --name-only --format=)"
+          fi
+          if echo "${CHANGED}" | grep -qE '^(docker/|\.github/workflows/linux\.yml$)' || [ '${{ github.event_name }}' = 'schedule' ]; then
             echo "build_docker_containers=true" >> $GITHUB_OUTPUT
           else
             echo "build_docker_containers=false" >> $GITHUB_OUTPUT
